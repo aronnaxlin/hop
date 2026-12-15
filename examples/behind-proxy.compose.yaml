@@ -9,7 +9,7 @@
 #      Cloudflare Origin CA certificate; drop the HOPD_CERTS lines below.
 services:
   hopd:
-    image: ghcr.io/aronnaxlin/hopd:0.1.0-preview.1
+    image: ghcr.io/aronnaxlin/hopd:0.1.0-preview.2
     restart: unless-stopped
     environment:
       HOPD_PUBLIC_HOST: s.example.com

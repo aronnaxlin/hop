@@ -55,7 +55,7 @@ From [Releases](https://github.com/aronnaxlin/hop/releases): `hop` for Linux, ma
 
 ```sh
 go install github.com/aronnaxlin/hop/cmd/hop@latest     # the client
-docker pull ghcr.io/aronnaxlin/hopd:0.1.0-preview.1     # the server
+docker pull ghcr.io/aronnaxlin/hopd:0.1.0-preview.2     # the server
 ```
 
 ## Running hopd
