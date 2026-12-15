@@ -1,0 +1,34 @@
+# hopd behind a proxy you already run (nginx, Caddy, Traefik...) that owns
+# 443. hopd speaks plain HTTP on 8000; the proxy sends it the public host and
+# every tunnel name, websockets included (see nginx.conf here).
+#
+# Certificates:
+#   A  hopd gets them (HOPD_CERTS=acme) and writes them under
+#      HOPD_CERT_EXPORT for the proxy; reload the proxy when they change.
+#   B  Cloudflare proxies the names (orange cloud) and the proxy serves a
+#      Cloudflare Origin CA certificate; drop the HOPD_CERTS lines below.
+services:
+  hopd:
+    image: ghcr.io/aronnaxlin/hopd:0.1.0-preview.1
+    restart: unless-stopped
+    environment:
+      HOPD_PUBLIC_HOST: s.example.com
+      HOPD_TUNNEL_DOMAIN: t.example.com
+      # mode A:
+      HOPD_CERTS: acme
+      HOPD_ACME_EMAIL: you@example.com
+      HOPD_DNS_PROVIDER: cloudflare
+      CLOUDFLARE_API_TOKEN_FILE: /run/secrets/cloudflare
+      HOPD_CERT_EXPORT: /certs
+    secrets: [cloudflare]
+    volumes: [hop:/data, ./certs:/certs]
+    networks: [proxy]
+    mem_limit: 128m
+secrets:
+  cloudflare:
+    file: ./cloudflare-token
+volumes:
+  hop:
+networks:
+  proxy:
+    external: true # the proxy's network

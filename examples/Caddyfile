@@ -1,0 +1,10 @@
+# Caddy in front of hopd, mode A done by Caddy itself: build Caddy with
+# caddy-dns/cloudflare. Caddy passes websockets through as is.
+s.example.com, *.t.example.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+	reverse_proxy hopd:8000 {
+		flush_interval -1
+	}
+}

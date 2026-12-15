@@ -1,0 +1,6 @@
+/dist/
+/bin/
+/data/
+*.env
+cloudflare-token
+/third_party/

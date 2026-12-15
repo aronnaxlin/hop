@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hop 隧道面板</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e4e4e0;
+    --accent: #2f6fde; --danger: #c93a2b; --ok: #1f8a4c; --chip: #efefec;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161617; --card: #1f1f21; --fg: #ececee; --muted: #9a9aa0; --line: #2e2e31;
+            --accent: #6b9cff; --danger: #ff6b5b; --ok: #4cc785; --chip: #2a2a2d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
+  header .who { margin-left: auto; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  nav { display: flex; gap: 4px; margin-bottom: 16px; }
+  nav button { border: 0; background: none; padding: 7px 14px; border-radius: 8px; color: var(--muted); font: inherit; cursor: pointer; }
+  nav button.on { background: var(--card); color: var(--fg); box-shadow: 0 0 0 1px var(--line); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .bar h2 { font-size: 15px; margin: 0 auto 0 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); padding: 24px 8px; text-align: center; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip); font-size: 12px; color: var(--muted); }
+  .chip.lock { color: var(--ok); }
+  .chip.open { color: var(--danger); }
+  .muted { color: var(--muted); }
+  .trunc { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+  input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); border-color: var(--accent); }
+  button.btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  button.btn:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  button.danger.sure { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.link { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0 4px; }
+  form.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  form.row input[name=url] { flex: 1 1 320px; }
+  .notice { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--chip); display: none; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .notice.show { display: flex; }
+  .err { color: var(--danger); min-height: 1.5em; margin-top: 6px; }
+  #login { max-width: 420px; margin: 16vh auto; }
+  #login h1 { font-size: 20px; margin: 0 0 6px; }
+  #login form { display: flex; gap: 8px; margin-top: 16px; }
+  #login input { flex: 1; }
+  label.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="login" class="card" hidden>
+  <h1>hop</h1>
+  <div class="muted">用 agent token 登录。token 只存在这个浏览器里。</div>
+  <form id="loginForm">
+    <input name="token" type="password" placeholder="hop_…" autocomplete="off" required>
+    <button class="btn primary">登录</button>
+  </form>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>hop</h1>
+    <span class="muted mono" id="domain"></span>
+    <div class="who"><span id="me"></span><button class="btn" id="logout">退出</button></div>
+  </header>
+  <main>
+    <nav>
+      <button data-tab="tunnels" class="on">隧道</button>
+      <button data-tab="links">短链接</button>
+      <button data-tab="agents" id="agentsTab" hidden>Agent</button>
+    </nav>
+
+    <section data-pane="tunnels">
+      <div class="card">
+        <div class="bar">
+          <h2>在线隧道</h2>
+          <label class="toggle" data-admin hidden><input type="checkbox" id="tunnelsAll" checked> 所有人的</label>
+          <span class="muted" id="tunnelsAt"></span>
+        </div>
+        <table>
+          <thead><tr><th>地址</th><th>所属</th><th>本地</th><th>访问</th><th>访问次数</th><th>最近访问</th><th>到期</th><th></th></tr></thead>
+          <tbody id="tunnels"></tbody>
+        </table>
+        <div class="err" id="tunnelsErr"></div>
+      </div>
+      <div class="muted">新建隧道用命令行：<code>hop http 3000</code>（默认带密码，2 小时到期）。访问次数从 hopd 上次启动算起。</div>
+    </section>
+
+    <section data-pane="links" hidden>
+      <div class="card">
+        <div class="bar"><h2>新建短链接</h2></div>
+        <form class="row" id="linkForm">
+          <input name="url" type="url" placeholder="https://…" required>
+          <input name="code" placeholder="短码（可选）" size="12" pattern="[A-Za-z0-9_-]{1,64}">
+          <select name="ttl">
+            <option value="1h">1 小时</option>
+            <option value="24h">1 天</option>
+            <option value="" selected>7 天</option>
+            <option value="720h">30 天</option>
+            <option value="never">永久</option>
+          </select>
+          <input name="max" type="number" min="0" placeholder="次数上限" style="width:7em">
+          <button class="btn primary">生成</button>
+        </form>
+        <div class="notice" id="linkMade"><a id="linkShort" target="_blank" rel="noreferrer"></a><button class="link" id="linkCopy">复制</button></div>
+        <div class="err" id="linkErr"></div>
+      </div>
+      <div class="card">
+        <div class="bar">
+          <h2>短链接</h2>
+          <label class="toggle" data-admin hidden><input type="checkbox" id="linksAll" checked> 所有人的</label>
+        </div>
+        <table>
+          <thead><tr><th>短链接</th><th>目标</th><th>所属</th><th>访问</th><th>到期</th><th></th></tr></thead>
+          <tbody id="links"></tbody>
+        </table>
+        <div class="err" id="linksErr"></div>
+      </div>
+    </section>
+
+    <section data-pane="agents" hidden>
+      <div class="card">
+        <div class="bar"><h2>新建 Agent</h2></div>
+        <form class="row" id="agentForm">
+          <input name="name" placeholder="名字，如 claude-laptop" pattern="[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?" required>
+          <label class="toggle"><input type="checkbox" name="admin"> 管理员</label>
+          <button class="btn primary">创建</button>
+        </form>
+        <div class="notice" id="agentMade">
+          <span>token 只显示这一次：</span><code id="agentToken"></code><button class="link" id="agentCopy">复制</button>
+        </div>
+        <div class="err" id="agentErr"></div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>名字</th><th>角色</th><th>创建于</th><th></th></tr></thead>
+          <tbody id="agents"></tbody>
+        </table>
+        <div class="err" id="agentsErr"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("hop_token") || "";
+let me = null;
+let tab = "tunnels";
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) { signOut(); throw new Error("token 无效"); }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// el builds an element; strings become text, never HTML.
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+
+function when(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function left(iso) {
+  if (!iso) return "永久";
+  let s = Math.round((new Date(iso) - Date.now()) / 1000);
+  if (s <= 0) return "已到期";
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  if (d) return `${d} 天 ${h} 小时后`;
+  if (h) return `${h} 小时 ${m} 分后`;
+  if (m) return `${m} 分后`;
+  return `${s} 秒后`;
+}
+
+function ago(iso) {
+  if (!iso) return "—";
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return "刚刚";
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  return when(iso);
+}
+
+// sure asks for a second click instead of a dialog.
+function sure(label, act) {
+  const b = el("button", { class: "btn danger" }, label);
+  let armed = null;
+  b.addEventListener("click", async () => {
+    if (!armed) {
+      b.textContent = "确认" + label + "?";
+      b.classList.add("sure");
+      armed = setTimeout(() => { armed = null; b.textContent = label; b.classList.remove("sure"); }, 3000);
+      return;
+    }
+    clearTimeout(armed);
+    b.disabled = true;
+    try { await act(); } catch (e) { alertErr(e); b.disabled = false; }
+  });
+  return b;
+}
+
+function alertErr(e) { const box = $(tab + "Err"); if (box) box.textContent = e.message; }
+
+function copy(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    const t = btn.textContent; btn.textContent = "已复制"; setTimeout(() => btn.textContent = t, 1200);
+  });
+}
+
+function fill(tbody, rows, cols) {
+  tbody.replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { class: "empty", colspan: cols }, "没有"))]));
+}
+
+async function loadTunnels() {
+  const all = me.admin && $("tunnelsAll").checked ? "?all=1" : "";
+  try {
+    const ts = await api("GET", "/api/tunnels" + all);
+    fill($("tunnels"), ts.map((t) => el("tr", {},
+      el("td", {}, el("a", { href: t.url, target: "_blank", rel: "noreferrer", class: "mono" }, t.url.replace(/^https:\/\//, ""))),
+      el("td", {}, t.owner),
+      el("td", { class: "mono muted" }, t.local),
+      el("td", {}, t.protected ? el("span", { class: "chip lock" }, "密码") : el("span", { class: "chip open" }, "公开")),
+      el("td", { class: "num" }, t.hits),
+      el("td", { class: "muted" }, ago(t.last_visit)),
+      el("td", { class: "muted", title: when(t.expires) }, left(t.expires)),
+      el("td", {}, sure("关闭", async () => { await api("DELETE", "/api/tunnels/" + encodeURIComponent(t.name)); loadTunnels(); })),
+    )), 8);
+    $("tunnelsErr").textContent = "";
+    $("tunnelsAt").textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN");
+  } catch (e) { $("tunnelsErr").textContent = e.message; }
+}
+
+async function loadLinks() {
+  const all = me.admin && $("linksAll").checked ? "?all=1" : "";
+  try {
+    const ls = await api("GET", "/api/links" + all);
+    const now = Date.now();
+    fill($("links"), ls.map((l) => {
+      const dead = (l.expires && new Date(l.expires) < now) || (l.max_visits && l.visits >= l.max_visits);
+      const copyBtn = el("button", { class: "link" }, "复制");
+      copyBtn.addEventListener("click", () => copy(l.short, copyBtn));
+      return el("tr", { class: dead ? "muted" : "" },
+        el("td", {}, el("a", { href: l.short, target: "_blank", rel: "noreferrer", class: "mono" }, l.code), copyBtn),
+        el("td", {}, el("span", { class: "trunc", title: l.url }, l.url)),
+        el("td", {}, l.owner),
+        el("td", { class: "num" }, l.max_visits ? `${l.visits}/${l.max_visits}` : l.visits),
+        el("td", { class: "muted", title: when(l.expires) }, dead ? "已失效" : left(l.expires)),
+        el("td", {}, sure("删除", async () => { await api("DELETE", "/api/links/" + encodeURIComponent(l.code)); loadLinks(); })),
+      );
+    }), 6);
+    $("linksErr").textContent = "";
+  } catch (e) { $("linksErr").textContent = e.message; }
+}
+
+async function loadAgents() {
+  try {
+    const as = await api("GET", "/api/agents");
+    fill($("agents"), as.map((a) => el("tr", {},
+      el("td", { class: "mono" }, a.name),
+      el("td", {}, a.admin ? el("span", { class: "chip" }, "管理员") : "agent"),
+      el("td", { class: "muted" }, when(a.created)),
+      el("td", {}, a.name === me.agent ? el("span", { class: "muted" }, "你自己") :
+        sure("删除", async () => { await api("DELETE", "/api/agents/" + encodeURIComponent(a.name)); loadAgents(); })),
+    )), 4);
+    $("agentsErr").textContent = "";
+  } catch (e) { $("agentsErr").textContent = e.message; }
+}
+
+function show(name) {
+  tab = name;
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === name);
+  for (const s of document.querySelectorAll("[data-pane]")) s.hidden = s.dataset.pane !== name;
+  ({ tunnels: loadTunnels, links: loadLinks, agents: loadAgents })[name]();
+}
+
+function signOut() {
+  token = ""; me = null;
+  localStorage.removeItem("hop_token");
+  $("app").hidden = true; $("login").hidden = false;
+}
+
+async function start() {
+  if (!token) { signOut(); return; }
+  try { me = await api("GET", "/api/whoami"); } catch (e) { $("loginErr").textContent = e.message; signOut(); return; }
+  $("login").hidden = true; $("app").hidden = false;
+  $("me").textContent = me.agent + (me.admin ? "（管理员）" : "");
+  $("domain").textContent = "*." + me.tunnel_domain;
+  $("agentsTab").hidden = !me.admin;
+  for (const e of document.querySelectorAll("[data-admin]")) e.hidden = !me.admin;
+  show(tab);
+}
+
+$("loginForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  token = new FormData(e.target).get("token").trim();
+  localStorage.setItem("hop_token", token);
+  $("loginErr").textContent = "";
+  start();
+});
+$("logout").addEventListener("click", signOut);
+for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.tab));
+$("tunnelsAll").addEventListener("change", loadTunnels);
+$("linksAll").addEventListener("change", loadLinks);
+
+$("linkForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { url: f.get("url").trim() };
+  if (f.get("code")) body.code = f.get("code").trim();
+  if (f.get("ttl")) body.ttl = f.get("ttl");
+  if (+f.get("max") > 0) body.max_visits = +f.get("max");
+  try {
+    const l = await api("POST", "/api/links", body);
+    $("linkShort").textContent = l.short; $("linkShort").href = l.short;
+    $("linkMade").classList.add("show");
+    $("linkErr").textContent = "";
+    e.target.reset();
+    loadLinks();
+  } catch (err) { $("linkErr").textContent = err.message; }
+});
+$("linkCopy").addEventListener("click", () => copy($("linkShort").textContent, $("linkCopy")));
+
+$("agentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const a = await api("POST", "/api/agents", { name: f.get("name").trim(), admin: f.get("admin") === "on" });
+    $("agentToken").textContent = a.token;
+    $("agentMade").classList.add("show");
+    $("agentErr").textContent = "";
+    e.target.reset();
+    loadAgents();
+  } catch (err) { $("agentErr").textContent = err.message; }
+});
+$("agentCopy").addEventListener("click", () => copy($("agentToken").textContent, $("agentCopy")));
+
+setInterval(() => { if (me && tab === "tunnels" && !document.hidden) loadTunnels(); }, 5000);
+start();
+</script>
+</body>
+</html>

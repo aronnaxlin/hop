@@ -1,0 +1,53 @@
+version: 2
+project_name: hop
+
+before:
+  hooks:
+    - go mod download
+    # The binaries carry other projects' code: ship their licenses (and, for
+    # MPL-2.0 code, its source) with them.
+    - go run github.com/google/go-licenses/v2@v2.0.1 save ./cmd/hop ./cmd/hopd --save_path=third_party --force --ignore github.com/aronnaxlin/hop
+
+builds:
+  - id: hop
+    main: ./cmd/hop
+    binary: hop
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+  - id: hopd
+    main: ./cmd/hopd
+    binary: hopd
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [linux]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: hop
+    ids: [hop]
+    name_template: "hop_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md, third_party/**/*]
+  - id: hopd
+    ids: [hopd]
+    name_template: "hopd_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    files: [LICENSE, README.md, third_party/**/*]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+
+release:
+  prerelease: auto
+  footer: |
+    Image: `ghcr.io/aronnaxlin/hopd:{{ .Version }}`

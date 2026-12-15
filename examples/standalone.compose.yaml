@@ -1,0 +1,25 @@
+# hopd on its own, holding 80 and 443, with a Let's Encrypt wildcard over
+# DNS-01 (mode A). DNS: s.example.com and *.t.example.com point here, not
+# proxied by Cloudflare.
+services:
+  hopd:
+    image: ghcr.io/aronnaxlin/hopd:0.1.0-preview.1
+    restart: unless-stopped
+    ports: ["80:8080", "443:8443"]
+    environment:
+      HOPD_PUBLIC_HOST: s.example.com
+      HOPD_TUNNEL_DOMAIN: t.example.com
+      HOPD_HTTP: :8080
+      HOPD_HTTPS: :8443
+      HOPD_CERTS: acme
+      HOPD_ACME_EMAIL: you@example.com
+      HOPD_DNS_PROVIDER: cloudflare
+      CLOUDFLARE_API_TOKEN_FILE: /run/secrets/cloudflare
+    secrets: [cloudflare]
+    volumes: [hop:/data]
+    mem_limit: 128m
+secrets:
+  cloudflare:
+    file: ./cloudflare-token # a token with Zone.DNS edit, on this zone only
+volumes:
+  hop:
