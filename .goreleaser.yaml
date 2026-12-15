@@ -7,6 +7,8 @@ before:
     # The binaries carry other projects' code: ship their licenses (and, for
     # MPL-2.0 code, its source) with them.
     - go run github.com/google/go-licenses/v2@v2.0.1 save ./cmd/hop ./cmd/hopd --save_path=third_party --force --ignore github.com/aronnaxlin/hop
+    # The panel embeds the Geist fonts (SIL OFL 1.1).
+    - sh -c "mkdir -p third_party/geist-font && cp internal/server/panel/GEIST-OFL.txt third_party/geist-font/OFL.txt"
 
 builds:
   - id: hop

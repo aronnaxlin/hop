@@ -166,4 +166,4 @@ make dist     # hop for Linux, macOS and Windows; hopd for Linux
 
 ## License
 
-[MIT](LICENSE). Release archives carry the licenses of the code compiled in (`third_party/`), including the source of one MPL-2.0 package.
+[MIT](LICENSE). Release archives carry the licenses of the code compiled in (`third_party/`), including the source of one MPL-2.0 package. The panel embeds the [Geist](https://github.com/vercel/geist-font) fonts, under the SIL Open Font License 1.1.

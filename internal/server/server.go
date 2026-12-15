@@ -328,6 +328,7 @@ type Info struct {
 	LinkBase     string `json:"link_base"`
 	DefaultTTL   string `json:"default_ttl"`
 	MaxTTL       string `json:"max_ttl"`
+	LinkTTL      string `json:"link_ttl"`
 }
 
 // Version is hop's; main sets it at build time.
@@ -335,7 +336,7 @@ var Version = "dev"
 
 func (s *Server) Info() Info {
 	return Info{Hop: Version, PublicHost: s.cfg.PublicHost, TunnelDomain: s.cfg.TunnelDomain,
-		LinkBase: s.cfg.LinkBase, DefaultTTL: s.cfg.DefaultTTL.String(), MaxTTL: s.cfg.MaxTTL.String()}
+		LinkBase: s.cfg.LinkBase, DefaultTTL: s.cfg.DefaultTTL.String(), MaxTTL: s.cfg.MaxTTL.String(), LinkTTL: s.cfg.LinkTTL.String()}
 }
 
 // HeaderHop marks every response hopd itself makes or passes on, so a check
@@ -357,7 +358,7 @@ func (s *Server) PublicHandler() http.Handler {
 		info := s.Info()
 		writeJSON(w, http.StatusOK, map[string]any{"agent": a.Name, "admin": a.Admin,
 			"tunnel_domain": info.TunnelDomain, "public_host": info.PublicHost, "link_base": info.LinkBase,
-			"default_ttl": info.DefaultTTL, "max_ttl": info.MaxTTL})
+			"default_ttl": info.DefaultTTL, "max_ttl": info.MaxTTL, "link_ttl": info.LinkTTL})
 	}))
 	mux.HandleFunc("POST /api/links", s.auth(s.addLink))
 	mux.HandleFunc("GET /api/links", s.auth(s.listLinks))

@@ -296,7 +296,7 @@ func TestPanelAndAdmin(t *testing.T) {
 	}
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if res.StatusCode != 200 || !strings.Contains(string(b), "hop 隧道面板") || res.Header.Get("Content-Security-Policy") == "" {
+	if res.StatusCode != 200 || !strings.Contains(string(b), `data-t="tab.tunnels"`) || res.Header.Get("Content-Security-Policy") == "" {
 		t.Fatalf("panel: %d %q", res.StatusCode, res.Header)
 	}
 

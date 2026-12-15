@@ -1,374 +1,585 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hop 隧道面板</title>
+<meta name="color-scheme" content="light dark">
+<title>hop</title>
+<link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* Tokens follow the Vercel DESIGN.md in VoltAgent/awesome-design-md (MIT);
+   type is Geist and Geist Mono (SIL OFL 1.1, see GEIST-OFL.txt). */
+@font-face { font-family: Geist; src: url(geist.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-024F, U+0300-036F, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212; }
+@font-face { font-family: "Geist Mono"; src: url(geist-mono.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-024F, U+0300-036F, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212; }
+:root {
+  --page: #fafafa; --surface: #fff; --soft: #f5f5f5;
+  --line: #ebebeb; --line-strong: #d4d4d4;
+  --ink: #171717; --body: #4d4d4d; --mute: #737373; --on-ink: #fff;
+  --error: #d93036; --warning: #ab570a;
+  --modal: 0 0 0 1px #00000014, 0 1px 1px #00000005, 0 8px 16px -4px #0000000a, 0 24px 32px -8px #0000000f;
+  --sans: Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[lang="zh-CN"] { --sans: Geist, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+:root[lang="ja"] { --sans: Geist, system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif; }
+/* Negative tracking is for Latin; CJK keeps its own spacing. */
+:root[lang="zh-CN"] :is(h1, h2, .word), :root[lang="ja"] :is(h1, h2, .word) { letter-spacing: 0; }
+@media (prefers-color-scheme: dark) {
   :root {
-    --bg: #f7f7f5; --card: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e4e4e0;
-    --accent: #2f6fde; --danger: #c93a2b; --ok: #1f8a4c; --chip: #efefec;
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --page: #000; --surface: #0a0a0a; --soft: #1a1a1a;
+    --line: #262626; --line-strong: #3d3d3d;
+    --ink: #ededed; --body: #a1a1a1; --mute: #8f8f8f; --on-ink: #0a0a0a;
+    --error: #ff6166; --warning: #f5a623;
+    --modal: 0 0 0 1px #333, 0 24px 32px -8px #000;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161617; --card: #1f1f21; --fg: #ececee; --muted: #9a9aa0; --line: #2e2e31;
-            --accent: #6b9cff; --danger: #ff6b5b; --ok: #4cc785; --chip: #2a2a2d; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); }
-  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
-  header .who { margin-left: auto; color: var(--muted); display: flex; gap: 10px; align-items: center; }
-  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
-  nav { display: flex; gap: 4px; margin-bottom: 16px; }
-  nav button { border: 0; background: none; padding: 7px 14px; border-radius: 8px; color: var(--muted); font: inherit; cursor: pointer; }
-  nav button.on { background: var(--card); color: var(--fg); box-shadow: 0 0 0 1px var(--line); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-  .bar h2 { font-size: 15px; margin: 0 auto 0 0; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
-  td.num { font-variant-numeric: tabular-nums; }
-  .empty { color: var(--muted); padding: 24px 8px; text-align: center; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-  .chip { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip); font-size: 12px; color: var(--muted); }
-  .chip.lock { color: var(--ok); }
-  .chip.open { color: var(--danger); }
-  .muted { color: var(--muted); }
-  .trunc { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
-  input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
-  input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); border-color: var(--accent); }
-  button.btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
-  button.btn:hover { border-color: var(--muted); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.danger { color: var(--danger); }
-  button.danger.sure { background: var(--danger); border-color: var(--danger); color: #fff; }
-  button.link { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0 4px; }
-  form.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  form.row input[name=url] { flex: 1 1 320px; }
-  .notice { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--chip); display: none; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .notice.show { display: flex; }
-  .err { color: var(--danger); min-height: 1.5em; margin-top: 6px; }
-  #login { max-width: 420px; margin: 16vh auto; }
-  #login h1 { font-size: 20px; margin: 0 0 6px; }
-  #login form { display: flex; gap: 8px; margin-top: 16px; }
-  #login input { flex: 1; }
-  label.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
-  [hidden] { display: none !important; }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/20px var(--sans); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid #0070f3; outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 13px; }
+h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.96px; }
+
+.btn { height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  font: 500 14px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--soft); }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn.primary:hover { opacity: .88; }
+.btn.danger { background: var(--error); border-color: var(--error); color: #fff; }
+.btn.quiet { height: 28px; padding: 0 8px; border-color: transparent; background: none; color: var(--body); font-size: 13px; }
+.btn.quiet:hover { background: var(--soft); color: var(--ink); }
+.btn.quiet.bad:hover { color: var(--error); }
+input, select { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: 14px var(--sans); min-width: 0; }
+input::placeholder { color: var(--mute); }
+input:focus, select:focus { outline: none; border-color: var(--ink); }
+.check { display: inline-flex; align-items: center; gap: 8px; color: var(--body); cursor: pointer; user-select: none; }
+.check input { width: 14px; height: 14px; margin: 0; accent-color: var(--ink); }
+
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar, main, footer { max-width: 1100px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.bar { display: flex; align-items: center; gap: 12px; height: 56px; }
+.word { font-weight: 600; font-size: 16px; letter-spacing: -.32px; }
+.slash { color: var(--line-strong); font-size: 20px; font-weight: 300; }
+.domain { color: var(--body); font-family: var(--mono); font-size: 13px; }
+.grow { flex: 1; min-width: 0; }
+.who { color: var(--body); white-space: nowrap; }
+nav { display: flex; gap: 4px; overflow-x: auto; }
+nav button { height: 40px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--body); font: 14px var(--sans); cursor: pointer; white-space: nowrap; }
+nav button:hover { color: var(--ink); }
+nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+main { padding-top: 32px; padding-bottom: 32px; }
+.title { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.lead { color: var(--body); margin: 4px 0 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 24px; overflow: hidden; }
+.form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 16px; }
+.form .wide { flex: 1 1 260px; }
+.made { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--soft); }
+.err { color: var(--error); padding: 0 16px 12px; }
+.err:empty { display: none; }
+.note { color: var(--mute); font-size: 13px; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--body); padding: 10px 16px; background: var(--soft); border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+td.n { font-variant-numeric: tabular-nums; }
+td.end { text-align: right; white-space: nowrap; width: 1%; }
+.sub { color: var(--mute); font-size: 13px; }
+.cut { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
+.public { color: var(--warning); }
+tr.gone td, tr.gone a { color: var(--mute); }
+.empty, .loading { padding: 48px 16px; text-align: center; color: var(--body); }
+.loading { color: var(--mute); }
+.empty code { display: inline-block; margin-top: 12px; padding: 6px 12px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--ink); }
+
+@media (max-width: 720px) {
+  .bar, main, footer { padding-left: 16px; padding-right: 16px; }
+  main { padding-top: 24px; }
+  .domain, .slash { display: none; }
+  thead { display: none; }
+  table, tbody, tr, td { display: block; }
+  tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child { border-bottom: 0; }
+  td, tbody tr:last-child td { padding: 0; border: 0; }
+  td:first-child { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  td.end { grid-column: 2; grid-row: 1; width: auto; }
+  td:not(:first-child):not(.end) { grid-column: 1 / -1; color: var(--body); }
+  td[data-k]::before { content: attr(data-k); color: var(--mute); font: 12px var(--sans); margin-right: 8px; }
+  td.n .sub { display: inline; margin-left: 8px; }
+  .empty, .loading { grid-column: 1 / -1; }
+  .cut { max-width: 100%; }
+}
+
+.signin { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.signin form { width: min(360px, 100%); display: grid; gap: 12px; }
+.signin .word { font-size: 24px; letter-spacing: -.96px; }
+.signin p { margin: 0 0 8px; color: var(--body); }
+.signin input { height: 40px; font-family: var(--mono); font-size: 13px; }
+.signin .btn { height: 40px; }
+.signin .err { padding: 0; }
+.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+
+footer { display: flex; align-items: center; gap: 16px; padding-bottom: 32px; color: var(--mute); font-size: 13px; }
+footer select, .signin select { height: 28px; font-size: 13px; color: var(--body); }
+
+dialog { width: min(460px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--modal); }
+dialog::backdrop { background: #0006; }
+.dlg { padding: 24px; }
+.dlg h2 { margin: 0 0 8px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.6px; }
+.dlg p { margin: 0 0 16px; color: var(--body); }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line); background: var(--soft); }
+.field { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); }
+.field code { flex: 1; word-break: break-all; }
+.label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--body); font-size: 13px; }
+pre { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font: 12px/18px var(--mono); overflow-x: auto; }
 </style>
 </head>
 <body>
 
-<div id="login" class="card" hidden>
-  <h1>hop</h1>
-  <div class="muted">用 agent token 登录。token 只存在这个浏览器里。</div>
-  <form id="loginForm">
-    <input name="token" type="password" placeholder="hop_…" autocomplete="off" required>
-    <button class="btn primary">登录</button>
+<div class="signin" id="signin" hidden>
+  <form id="signinForm" autocomplete="off">
+    <div class="word">hop</div>
+    <p data-t="signin.lead"></p>
+    <input name="token" type="password" placeholder="hop_…" required spellcheck="false" aria-label="Token">
+    <button class="btn primary" data-t="signin.submit"></button>
+    <div class="err" id="signinErr" role="alert"></div>
+    <div class="foot note"><select class="langSel" aria-label="Language"></select><span class="ver"></span></div>
   </form>
-  <div class="err" id="loginErr"></div>
 </div>
 
 <div id="app" hidden>
   <header>
-    <h1>hop</h1>
-    <span class="muted mono" id="domain"></span>
-    <div class="who"><span id="me"></span><button class="btn" id="logout">退出</button></div>
+    <div class="bar">
+      <a class="word" href="/_/">hop</a>
+      <span class="slash">/</span>
+      <span class="domain" id="domain"></span>
+      <span class="grow"></span>
+      <span class="who" id="me"></span>
+      <button class="btn" id="signout" data-t="signout"></button>
+    </div>
+    <div class="bar" style="height:auto">
+      <nav role="tablist">
+        <button role="tab" data-tab="tunnels" data-t="tab.tunnels"></button>
+        <button role="tab" data-tab="links" data-t="tab.links"></button>
+        <button role="tab" data-tab="agents" data-t="tab.agents" hidden></button>
+      </nav>
+    </div>
   </header>
-  <main>
-    <nav>
-      <button data-tab="tunnels" class="on">隧道</button>
-      <button data-tab="links">短链接</button>
-      <button data-tab="agents" id="agentsTab" hidden>Agent</button>
-    </nav>
 
+  <main>
     <section data-pane="tunnels">
-      <div class="card">
-        <div class="bar">
-          <h2>在线隧道</h2>
-          <label class="toggle" data-admin hidden><input type="checkbox" id="tunnelsAll" checked> 所有人的</label>
-          <span class="muted" id="tunnelsAt"></span>
-        </div>
+      <div class="title">
+        <div class="grow"><h1 data-t="tab.tunnels"></h1><p class="lead" data-t="tunnels.lead"></p></div>
+        <label class="check" data-admin hidden><input type="checkbox" id="tunnelsAll" checked><span data-t="everyone"></span></label>
+      </div>
+      <div class="panel">
         <table>
-          <thead><tr><th>地址</th><th>所属</th><th>本地</th><th>访问</th><th>访问次数</th><th>最近访问</th><th>到期</th><th></th></tr></thead>
+          <thead><tr><th data-t="col.address"></th><th data-t="col.owner"></th><th data-t="col.local"></th><th data-t="col.access"></th><th data-t="col.visits"></th><th data-t="col.expires"></th><th></th></tr></thead>
           <tbody id="tunnels"></tbody>
         </table>
-        <div class="err" id="tunnelsErr"></div>
+        <div class="err" id="tunnelsErr" role="alert"></div>
       </div>
-      <div class="muted">新建隧道用命令行：<code>hop http 3000</code>（默认带密码，2 小时到期）。访问次数从 hopd 上次启动算起。</div>
+      <p class="note" data-t="tunnels.note"></p>
     </section>
 
     <section data-pane="links" hidden>
-      <div class="card">
-        <div class="bar"><h2>新建短链接</h2></div>
-        <form class="row" id="linkForm">
-          <input name="url" type="url" placeholder="https://…" required>
-          <input name="code" placeholder="短码（可选）" size="12" pattern="[A-Za-z0-9_-]{1,64}">
-          <select name="ttl">
-            <option value="1h">1 小时</option>
-            <option value="24h">1 天</option>
-            <option value="" selected>7 天</option>
-            <option value="720h">30 天</option>
-            <option value="never">永久</option>
-          </select>
-          <input name="max" type="number" min="0" placeholder="次数上限" style="width:7em">
-          <button class="btn primary">生成</button>
-        </form>
-        <div class="notice" id="linkMade"><a id="linkShort" target="_blank" rel="noreferrer"></a><button class="link" id="linkCopy">复制</button></div>
-        <div class="err" id="linkErr"></div>
+      <div class="title">
+        <div class="grow"><h1 data-t="tab.links"></h1><p class="lead" data-t="links.lead"></p></div>
+        <label class="check" data-admin hidden><input type="checkbox" id="linksAll" checked><span data-t="everyone"></span></label>
       </div>
-      <div class="card">
-        <div class="bar">
-          <h2>短链接</h2>
-          <label class="toggle" data-admin hidden><input type="checkbox" id="linksAll" checked> 所有人的</label>
-        </div>
+      <div class="panel">
+        <form class="form" id="linkForm">
+          <input class="wide" name="url" type="url" placeholder="https://…" required aria-label="URL">
+          <input name="code" data-tp="links.code" size="14" pattern="[A-Za-z0-9_\-]{1,64}" spellcheck="false">
+          <select name="ttl" id="ttlSel" aria-label="TTL"></select>
+          <input name="max" type="number" min="0" data-tp="links.max" style="width:9em">
+          <button class="btn primary" data-t="links.create"></button>
+        </form>
+        <div class="made" id="linkMade" hidden><a class="mono" id="linkShort" target="_blank" rel="noreferrer"></a><button type="button" class="btn quiet" id="linkCopy" data-t="copy"></button></div>
+        <div class="err" id="linkErr" role="alert"></div>
+      </div>
+      <div class="panel">
         <table>
-          <thead><tr><th>短链接</th><th>目标</th><th>所属</th><th>访问</th><th>到期</th><th></th></tr></thead>
+          <thead><tr><th data-t="col.short"></th><th data-t="col.target"></th><th data-t="col.owner"></th><th data-t="col.visits"></th><th data-t="col.expires"></th><th></th></tr></thead>
           <tbody id="links"></tbody>
         </table>
-        <div class="err" id="linksErr"></div>
+        <div class="err" id="linksErr" role="alert"></div>
       </div>
     </section>
 
     <section data-pane="agents" hidden>
-      <div class="card">
-        <div class="bar"><h2>新建 Agent</h2></div>
-        <form class="row" id="agentForm">
-          <input name="name" placeholder="名字，如 claude-laptop" pattern="[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?" required>
-          <label class="toggle"><input type="checkbox" name="admin"> 管理员</label>
-          <button class="btn primary">创建</button>
+      <div class="title"><div class="grow"><h1 data-t="tab.agents"></h1><p class="lead" data-t="agents.lead"></p></div></div>
+      <div class="panel">
+        <form class="form" id="agentForm">
+          <input class="wide" name="name" data-tp="agents.name" pattern="[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?" required spellcheck="false" style="max-width:320px">
+          <label class="check"><input type="checkbox" name="admin"><span data-t="role.admin"></span></label>
+          <button class="btn primary" data-t="agents.create"></button>
         </form>
-        <div class="notice" id="agentMade">
-          <span>token 只显示这一次：</span><code id="agentToken"></code><button class="link" id="agentCopy">复制</button>
-        </div>
-        <div class="err" id="agentErr"></div>
+        <div class="err" id="agentErr" role="alert"></div>
       </div>
-      <div class="card">
+      <div class="panel">
         <table>
-          <thead><tr><th>名字</th><th>角色</th><th>创建于</th><th></th></tr></thead>
+          <thead><tr><th data-t="col.name"></th><th data-t="col.role"></th><th data-t="col.created"></th><th></th></tr></thead>
           <tbody id="agents"></tbody>
         </table>
-        <div class="err" id="agentsErr"></div>
+        <div class="err" id="agentsErr" role="alert"></div>
       </div>
     </section>
   </main>
+  <footer><select class="langSel" aria-label="Language"></select><span class="ver"></span><a href="https://github.com/aronnaxlin/hop" target="_blank" rel="noreferrer">GitHub</a></footer>
 </div>
+
+<dialog id="confirmDlg">
+  <form method="dialog">
+    <div class="dlg"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div>
+    <div class="dlg-foot"><button class="btn" value="no" data-t="cancel"></button><button class="btn danger" value="yes" id="confirmYes"></button></div>
+  </form>
+</dialog>
+
+<dialog id="tokenDlg">
+  <form method="dialog">
+    <div class="dlg">
+      <h2 id="tokenTitle"></h2>
+      <p data-t="token.once"></p>
+      <div class="field"><code id="tokenVal"></code><button type="button" class="btn quiet" id="tokenCopy" data-t="copy"></button></div>
+      <div class="label"><span data-t="token.mcp"></span><button type="button" class="btn quiet" id="cfgCopy" data-t="copy"></button></div>
+      <pre id="cfgVal"></pre>
+    </div>
+    <div class="dlg-foot"><button class="btn primary" value="ok" data-t="done"></button></div>
+  </form>
+</dialog>
 
 <script>
 "use strict";
+
+const T = {
+  en: {
+    "signin.lead": "Sign in with an agent token. It stays in this browser.",
+    "signin.submit": "Sign in", "signin.bad": "That token didn't work.", "signout": "Sign out", "offline": "Can't reach hopd.",
+    "tab.tunnels": "Tunnels", "tab.links": "Links", "tab.agents": "Agents", "everyone": "Everyone's",
+    "role.admin": "Admin", "role.agent": "Agent", "you": "you",
+    "tunnels.lead": "Local ports reachable over HTTPS right now.",
+    "tunnels.empty": "No tunnels are open. Open one from a terminal:",
+    "tunnels.note": "Visit counts start from hopd's last restart.",
+    "links.lead": "Each redirects until it expires or runs out of visits.",
+    "links.code": "Code (optional)", "links.max": "Max visits", "links.create": "Shorten",
+    "links.empty": "No short links yet. Make one above, or from a terminal:",
+    "agents.lead": "Each agent signs in with its own token and sees only its own tunnels and links.",
+    "agents.name": "Name, like claude-laptop", "agents.create": "Add agent", "agents.empty": "No agents.",
+    "col.address": "Address", "col.owner": "Owner", "col.local": "Local", "col.access": "Access", "col.visits": "Visits",
+    "col.expires": "Expires", "col.short": "Short link", "col.target": "Goes to", "col.name": "Name", "col.role": "Role", "col.created": "Created",
+    "access.password": "Password", "access.public": "Public",
+    "last": "last {time}", "never": "Never", "expired": "Expired", "used": "Used up", "default": "Default", "defaultFor": "Default ({ttl})",
+    "close": "Close", "delete": "Delete", "cancel": "Cancel", "done": "Done", "copy": "Copy", "copied": "Copied", "loading": "Loading…",
+    "token.title": "Token for {name}", "token.once": "Copy it now. hop won't show it again.", "token.mcp": "MCP server for this agent",
+    "confirm.tunnel": "Close {name}?", "confirm.tunnel.p": "Visitors get a 404 at once, and the agent's hop exits.",
+    "confirm.link": "Delete {name}?", "confirm.link.p": "The short link stops working at once.",
+    "confirm.agent": "Delete {name}?", "confirm.agent.p": "Its token stops working, and its tunnels can't reconnect.",
+  },
+  zh: {
+    "signin.lead": "用 agent token 登录。token 只保存在这个浏览器里。",
+    "signin.submit": "登录", "signin.bad": "这个 token 无效。", "signout": "退出", "offline": "连不上 hopd。",
+    "tab.tunnels": "隧道", "tab.links": "短链接", "tab.agents": "Agent", "everyone": "所有人的",
+    "role.admin": "管理员", "role.agent": "Agent", "you": "你",
+    "tunnels.lead": "此刻可以通过 HTTPS 访问的本地端口。",
+    "tunnels.empty": "没有打开的隧道。在终端里开一条：",
+    "tunnels.note": "访问次数从 hopd 上次启动算起。",
+    "links.lead": "到期或访问次数用完之前，一直跳转到目标地址。",
+    "links.code": "短码（可选）", "links.max": "次数上限", "links.create": "生成",
+    "links.empty": "还没有短链接。在上面生成，或者在终端里：",
+    "agents.lead": "每个 agent 用自己的 token 登录，只能看到自己的隧道和短链接。",
+    "agents.name": "名字，如 claude-laptop", "agents.create": "添加 agent", "agents.empty": "没有 agent。",
+    "col.address": "地址", "col.owner": "所属", "col.local": "本地", "col.access": "访问", "col.visits": "访问次数",
+    "col.expires": "到期", "col.short": "短链接", "col.target": "目标", "col.name": "名字", "col.role": "角色", "col.created": "创建于",
+    "access.password": "密码", "access.public": "公开",
+    "last": "最近 {time}", "never": "永久", "expired": "已到期", "used": "次数已用完", "default": "默认", "defaultFor": "默认（{ttl}）",
+    "close": "关闭", "delete": "删除", "cancel": "取消", "done": "完成", "copy": "复制", "copied": "已复制", "loading": "加载中…",
+    "token.title": "{name} 的 token", "token.once": "请现在复制，hop 不会再显示它。", "token.mcp": "这个 agent 的 MCP 配置",
+    "confirm.tunnel": "关闭 {name}？", "confirm.tunnel.p": "访客会立刻得到 404，agent 那边的 hop 也会退出。",
+    "confirm.link": "删除 {name}？", "confirm.link.p": "这个短链接会立即失效。",
+    "confirm.agent": "删除 {name}？", "confirm.agent.p": "它的 token 会立即失效，它的隧道也无法再连上。",
+  },
+  ja: {
+    "signin.lead": "エージェントトークンでサインインします。トークンはこのブラウザにのみ保存されます。",
+    "signin.submit": "サインイン", "signin.bad": "このトークンは使えません。", "signout": "サインアウト", "offline": "hopd に接続できません。",
+    "tab.tunnels": "トンネル", "tab.links": "短縮リンク", "tab.agents": "エージェント", "everyone": "全員分",
+    "role.admin": "管理者", "role.agent": "エージェント", "you": "あなた",
+    "tunnels.lead": "いま HTTPS で公開されているローカルポート。",
+    "tunnels.empty": "開いているトンネルはありません。ターミナルから開けます：",
+    "tunnels.note": "アクセス数は hopd の前回起動時から数えています。",
+    "links.lead": "期限切れか回数上限に達するまで、リンク先へ転送します。",
+    "links.code": "コード（任意）", "links.max": "回数上限", "links.create": "短縮",
+    "links.empty": "短縮リンクはまだありません。上のフォームか、ターミナルから作成できます：",
+    "agents.lead": "エージェントはそれぞれ専用のトークンでサインインし、自分のトンネルと短縮リンクだけを扱えます。",
+    "agents.name": "名前（例：claude-laptop）", "agents.create": "エージェントを追加", "agents.empty": "エージェントはいません。",
+    "col.address": "アドレス", "col.owner": "所有者", "col.local": "ローカル", "col.access": "アクセス", "col.visits": "アクセス数",
+    "col.expires": "有効期限", "col.short": "短縮リンク", "col.target": "リンク先", "col.name": "名前", "col.role": "ロール", "col.created": "作成日時",
+    "access.password": "パスワード", "access.public": "公開",
+    "last": "最終 {time}", "never": "無期限", "expired": "期限切れ", "used": "上限に到達", "default": "既定", "defaultFor": "既定（{ttl}）",
+    "close": "閉じる", "delete": "削除", "cancel": "キャンセル", "done": "完了", "copy": "コピー", "copied": "コピーしました", "loading": "読み込み中…",
+    "token.title": "{name} のトークン", "token.once": "今すぐコピーしてください。hop は二度と表示しません。", "token.mcp": "このエージェント用の MCP 設定",
+    "confirm.tunnel": "{name} を閉じますか？", "confirm.tunnel.p": "訪問者にはすぐに 404 が返り、エージェント側の hop も終了します。",
+    "confirm.link": "{name} を削除しますか？", "confirm.link.p": "この短縮リンクはすぐに使えなくなります。",
+    "confirm.agent": "{name} を削除しますか？", "confirm.agent.p": "トークンはすぐに無効になり、そのトンネルは再接続できなくなります。",
+  },
+};
+const LANGS = { en: "English", zh: "简体中文", ja: "日本語" };
+const TAG = { en: "en", zh: "zh-CN", ja: "ja" };
+
+function pickLang() {
+  const saved = localStorage.getItem("hop_lang");
+  if (T[saved]) return saved;
+  for (const l of navigator.languages || [navigator.language]) {
+    const base = String(l).toLowerCase().split("-")[0];
+    if (T[base]) return base;
+  }
+  return "en";
+}
+let lang = pickLang();
+const t = (k, vars) => (T[lang][k] ?? T.en[k]).replace(/\{(\w+)\}/g, (_, v) => vars?.[v] ?? "");
+
+// Dates, numbers and durations come from Intl, in the page's language.
+const num = (n) => new Intl.NumberFormat(TAG[lang]).format(n);
+const date = (iso) => new Intl.DateTimeFormat(TAG[lang], { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+function rel(iso) {
+  const s = (new Date(iso) - Date.now()) / 1000, a = Math.abs(s), r = new Intl.RelativeTimeFormat(TAG[lang], { numeric: "auto" });
+  if (a < 45) return r.format(Math.round(s), "second");
+  if (a < 5400) return r.format(Math.round(s / 60), "minute");
+  if (a < 129600) return r.format(Math.round(s / 3600), "hour");
+  return r.format(Math.round(s / 86400), "day");
+}
+function span(hours) {
+  const u = (n, unit) => new Intl.NumberFormat(TAG[lang], { style: "unit", unit, unitDisplay: "long" }).format(n);
+  return hours % 24 === 0 ? u(hours / 24, "day") : u(hours, "hour");
+}
+// hours reads a Go duration such as "168h0m0s"; 0 when it isn't whole hours.
+const hours = (d) => { const m = String(d || "").match(/^(\d+)h0m0s$/); return m ? +m[1] : 0; };
+
 const $ = (id) => document.getElementById(id);
+// el builds an element; strings become text, never HTML.
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+
 let token = localStorage.getItem("hop_token") || "";
 let me = null;
-let tab = "tunnels";
-
 async function api(method, path, body) {
-  const res = await fetch(path, {
-    method,
-    headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}),
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401) { signOut(); throw new Error("token 无效"); }
+  let res;
+  try {
+    res = await fetch(path, { method, body: body ? JSON.stringify(body) : undefined,
+      headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) } });
+  } catch { throw new Error(t("offline")); }
+  if (res.status === 401) { signOut(t("signin.bad")); throw new Error(t("signin.bad")); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
 }
 
-// el builds an element; strings become text, never HTML.
-function el(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "class") e.className = v;
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : String(k));
-  return e;
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); } catch { return; }
+  btn.textContent = t("copied");
+  setTimeout(() => { btn.textContent = t("copy"); }, 1200);
+}
+const copyBtn = (text) => el("button", { type: "button", class: "btn quiet", onclick: (e) => copy(text, e.currentTarget) }, t("copy"));
+
+function confirmDlg(kind, name) {
+  const d = $("confirmDlg");
+  $("confirmTitle").textContent = t("confirm." + kind, { name });
+  $("confirmText").textContent = t("confirm." + kind + ".p");
+  $("confirmYes").textContent = t(kind === "tunnel" ? "close" : "delete");
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "yes"), { once: true }));
+}
+function removeBtn(kind, name, path, reload) {
+  return el("button", { class: "btn quiet bad", onclick: async () => {
+    if (!(await confirmDlg(kind, name))) return;
+    try { await api("DELETE", path); reload(); } catch (e) { $(tab + "Err").textContent = e.message; }
+  } }, t(kind === "tunnel" ? "close" : "delete"));
 }
 
-function when(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+// draw fills a table, but leaves it alone when nothing it shows has changed,
+// so a refresh doesn't take focus or a half-clicked button away.
+function draw(id, items, cols, row, empty) {
+  const tb = $(id), sig = JSON.stringify([lang, Math.floor(Date.now() / 30000), items]);
+  if (tb.dataset.sig === sig) return;
+  tb.dataset.sig = sig;
+  tb.replaceChildren(...(items.length ? items.map(row) : [el("tr", {}, el("td", { colspan: cols, class: "empty" }, empty))]));
 }
-
-function left(iso) {
-  if (!iso) return "永久";
-  let s = Math.round((new Date(iso) - Date.now()) / 1000);
-  if (s <= 0) return "已到期";
-  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  if (d) return `${d} 天 ${h} 小时后`;
-  if (h) return `${h} 小时 ${m} 分后`;
-  if (m) return `${m} 分后`;
-  return `${s} 秒后`;
+function loading(id, cols) {
+  const tb = $(id);
+  if (!tb.children.length) tb.replaceChildren(el("tr", {}, el("td", { colspan: cols, class: "loading" }, t("loading"))));
 }
-
-function ago(iso) {
-  if (!iso) return "—";
-  const s = Math.round((Date.now() - new Date(iso)) / 1000);
-  if (s < 60) return "刚刚";
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-  return when(iso);
-}
-
-// sure asks for a second click instead of a dialog.
-function sure(label, act) {
-  const b = el("button", { class: "btn danger" }, label);
-  let armed = null;
-  b.addEventListener("click", async () => {
-    if (!armed) {
-      b.textContent = "确认" + label + "?";
-      b.classList.add("sure");
-      armed = setTimeout(() => { armed = null; b.textContent = label; b.classList.remove("sure"); }, 3000);
-      return;
-    }
-    clearTimeout(armed);
-    b.disabled = true;
-    try { await act(); } catch (e) { alertErr(e); b.disabled = false; }
-  });
-  return b;
-}
-
-function alertErr(e) { const box = $(tab + "Err"); if (box) box.textContent = e.message; }
-
-function copy(text, btn) {
-  navigator.clipboard.writeText(text).then(() => {
-    const t = btn.textContent; btn.textContent = "已复制"; setTimeout(() => btn.textContent = t, 1200);
-  });
-}
-
-function fill(tbody, rows, cols) {
-  tbody.replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { class: "empty", colspan: cols }, "没有"))]));
+function expiry(iso) {
+  if (!iso) return t("never");
+  return new Date(iso) <= Date.now() ? t("expired") : el("span", { title: date(iso) }, rel(iso));
 }
 
 async function loadTunnels() {
-  const all = me.admin && $("tunnelsAll").checked ? "?all=1" : "";
+  loading("tunnels", 7);
   try {
-    const ts = await api("GET", "/api/tunnels" + all);
-    fill($("tunnels"), ts.map((t) => el("tr", {},
-      el("td", {}, el("a", { href: t.url, target: "_blank", rel: "noreferrer", class: "mono" }, t.url.replace(/^https:\/\//, ""))),
-      el("td", {}, t.owner),
-      el("td", { class: "mono muted" }, t.local),
-      el("td", {}, t.protected ? el("span", { class: "chip lock" }, "密码") : el("span", { class: "chip open" }, "公开")),
-      el("td", { class: "num" }, t.hits),
-      el("td", { class: "muted" }, ago(t.last_visit)),
-      el("td", { class: "muted", title: when(t.expires) }, left(t.expires)),
-      el("td", {}, sure("关闭", async () => { await api("DELETE", "/api/tunnels/" + encodeURIComponent(t.name)); loadTunnels(); })),
-    )), 8);
+    const ts = await api("GET", "/api/tunnels" + (me.admin && $("tunnelsAll").checked ? "?all=1" : ""));
+    draw("tunnels", ts, 7, (x) => {
+      const host = x.url.replace(/^https?:\/\//, "");
+      return el("tr", {},
+        el("td", {}, el("a", { class: "mono", href: x.url, target: "_blank", rel: "noreferrer" }, host)),
+        el("td", { "data-k": t("col.owner") }, x.owner),
+        el("td", { "data-k": t("col.local"), class: "mono sub" }, x.local),
+        el("td", { "data-k": t("col.access") }, x.protected ? t("access.password") : el("span", { class: "public" }, t("access.public"))),
+        el("td", { "data-k": t("col.visits"), class: "n" }, num(x.hits), x.last_visit ? el("div", { class: "sub" }, t("last", { time: rel(x.last_visit) })) : null),
+        el("td", { "data-k": t("col.expires") }, expiry(x.expires)),
+        el("td", { class: "end" }, copyBtn(x.url), removeBtn("tunnel", host, "/api/tunnels/" + encodeURIComponent(x.name), loadTunnels)),
+      );
+    }, [t("tunnels.empty"), el("br"), el("code", {}, "hop http 3000")]);
     $("tunnelsErr").textContent = "";
-    $("tunnelsAt").textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN");
   } catch (e) { $("tunnelsErr").textContent = e.message; }
 }
 
 async function loadLinks() {
-  const all = me.admin && $("linksAll").checked ? "?all=1" : "";
+  loading("links", 6);
   try {
-    const ls = await api("GET", "/api/links" + all);
-    const now = Date.now();
-    fill($("links"), ls.map((l) => {
-      const dead = (l.expires && new Date(l.expires) < now) || (l.max_visits && l.visits >= l.max_visits);
-      const copyBtn = el("button", { class: "link" }, "复制");
-      copyBtn.addEventListener("click", () => copy(l.short, copyBtn));
-      return el("tr", { class: dead ? "muted" : "" },
-        el("td", {}, el("a", { href: l.short, target: "_blank", rel: "noreferrer", class: "mono" }, l.code), copyBtn),
-        el("td", {}, el("span", { class: "trunc", title: l.url }, l.url)),
-        el("td", {}, l.owner),
-        el("td", { class: "num" }, l.max_visits ? `${l.visits}/${l.max_visits}` : l.visits),
-        el("td", { class: "muted", title: when(l.expires) }, dead ? "已失效" : left(l.expires)),
-        el("td", {}, sure("删除", async () => { await api("DELETE", "/api/links/" + encodeURIComponent(l.code)); loadLinks(); })),
+    const ls = await api("GET", "/api/links" + (me.admin && $("linksAll").checked ? "?all=1" : ""));
+    draw("links", ls, 6, (x) => {
+      const expired = x.expires && new Date(x.expires) <= Date.now(), used = x.max_visits && x.visits >= x.max_visits;
+      return el("tr", { class: expired || used ? "gone" : null },
+        el("td", {}, el("a", { class: "mono", href: x.short, target: "_blank", rel: "noreferrer" }, x.short.replace(/^https?:\/\//, ""))),
+        el("td", { "data-k": t("col.target") }, el("span", { class: "cut", title: x.url }, x.url)),
+        el("td", { "data-k": t("col.owner") }, x.owner),
+        el("td", { "data-k": t("col.visits"), class: "n" }, x.max_visits ? `${num(x.visits)} / ${num(x.max_visits)}` : num(x.visits)),
+        el("td", { "data-k": t("col.expires") }, used ? t("used") : expiry(x.expires)),
+        el("td", { class: "end" }, copyBtn(x.short), removeBtn("link", x.code, "/api/links/" + encodeURIComponent(x.code), loadLinks)),
       );
-    }), 6);
+    }, [t("links.empty"), el("br"), el("code", {}, "hop link https://example.com")]);
     $("linksErr").textContent = "";
   } catch (e) { $("linksErr").textContent = e.message; }
 }
 
 async function loadAgents() {
+  loading("agents", 4);
   try {
     const as = await api("GET", "/api/agents");
-    fill($("agents"), as.map((a) => el("tr", {},
-      el("td", { class: "mono" }, a.name),
-      el("td", {}, a.admin ? el("span", { class: "chip" }, "管理员") : "agent"),
-      el("td", { class: "muted" }, when(a.created)),
-      el("td", {}, a.name === me.agent ? el("span", { class: "muted" }, "你自己") :
-        sure("删除", async () => { await api("DELETE", "/api/agents/" + encodeURIComponent(a.name)); loadAgents(); })),
-    )), 4);
+    draw("agents", as, 4, (x) => el("tr", {},
+      el("td", { class: "mono" }, x.name),
+      el("td", { "data-k": t("col.role") }, t(x.admin ? "role.admin" : "role.agent")),
+      el("td", { "data-k": t("col.created"), class: "sub" }, date(x.created)),
+      el("td", { class: "end" }, x.name === me.agent ? el("span", { class: "sub" }, t("you"))
+        : removeBtn("agent", x.name, "/api/agents/" + encodeURIComponent(x.name), loadAgents)),
+    ), t("agents.empty"));
     $("agentsErr").textContent = "";
   } catch (e) { $("agentsErr").textContent = e.message; }
 }
 
+const loaders = { tunnels: loadTunnels, links: loadLinks, agents: loadAgents };
+let tab = location.hash.slice(1) in loaders ? location.hash.slice(1) : "tunnels";
 function show(name) {
+  if (name === "agents" && !me.admin) name = "tunnels";
   tab = name;
-  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === name);
+  history.replaceState(null, "", "#" + name);
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.tab === name);
   for (const s of document.querySelectorAll("[data-pane]")) s.hidden = s.dataset.pane !== name;
-  ({ tunnels: loadTunnels, links: loadLinks, agents: loadAgents })[name]();
+  loaders[name]();
 }
 
-function signOut() {
+function applyText() {
+  document.documentElement.lang = TAG[lang];
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  for (const e of document.querySelectorAll("[data-tp]")) { e.placeholder = t(e.dataset.tp); e.setAttribute("aria-label", t(e.dataset.tp)); }
+  for (const s of document.querySelectorAll(".langSel")) s.replaceChildren(...Object.entries(LANGS).map(([k, v]) => el("option", { value: k, selected: k === lang }, v)));
+  const sel = $("ttlSel"), keep = sel.value, def = hours(me?.link_ttl);
+  sel.replaceChildren(
+    el("option", { value: "" }, def ? t("defaultFor", { ttl: span(def) }) : t("default")),
+    el("option", { value: "1h" }, span(1)), el("option", { value: "24h" }, span(24)), el("option", { value: "720h" }, span(720)),
+    el("option", { value: "never" }, t("never")));
+  sel.value = keep;
+  if (me) $("me").textContent = me.agent + (me.admin ? " · " + t("role.admin") : "");
+}
+
+function signOut(why) {
   token = ""; me = null;
   localStorage.removeItem("hop_token");
-  $("app").hidden = true; $("login").hidden = false;
+  $("app").hidden = true; $("signin").hidden = false;
+  $("signinErr").textContent = typeof why === "string" ? why : "";
+  for (const id of ["tunnels", "links", "agents"]) { $(id).replaceChildren(); delete $(id).dataset.sig; }
+  $("signinForm").token.focus();
 }
-
 async function start() {
   if (!token) { signOut(); return; }
-  try { me = await api("GET", "/api/whoami"); } catch (e) { $("loginErr").textContent = e.message; signOut(); return; }
-  $("login").hidden = true; $("app").hidden = false;
-  $("me").textContent = me.agent + (me.admin ? "（管理员）" : "");
+  try { me = await api("GET", "/api/whoami"); } catch (e) { if (token) signOut(e.message); return; }
+  $("signin").hidden = true; $("app").hidden = false;
   $("domain").textContent = "*." + me.tunnel_domain;
-  $("agentsTab").hidden = !me.admin;
+  document.querySelector('nav [data-tab="agents"]').hidden = !me.admin;
   for (const e of document.querySelectorAll("[data-admin]")) e.hidden = !me.admin;
+  applyText();
   show(tab);
 }
 
-$("loginForm").addEventListener("submit", (e) => {
+fetch("/api/health").then((r) => r.json()).then((h) => { for (const e of document.querySelectorAll(".ver")) e.textContent = "hop " + h.hop; }).catch(() => {});
+applyText();
+for (const s of document.querySelectorAll(".langSel")) s.addEventListener("change", () => {
+  lang = s.value; localStorage.setItem("hop_lang", lang); applyText(); if (me) loaders[tab]();
+});
+$("signinForm").addEventListener("submit", (e) => {
   e.preventDefault();
   token = new FormData(e.target).get("token").trim();
   localStorage.setItem("hop_token", token);
-  $("loginErr").textContent = "";
+  e.target.reset();
   start();
 });
-$("logout").addEventListener("click", signOut);
+$("signout").addEventListener("click", () => signOut());
 for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.tab));
 $("tunnelsAll").addEventListener("change", loadTunnels);
 $("linksAll").addEventListener("change", loadLinks);
 
 $("linkForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const f = new FormData(e.target);
-  const body = { url: f.get("url").trim() };
+  const f = new FormData(e.target), body = { url: f.get("url").trim() };
   if (f.get("code")) body.code = f.get("code").trim();
   if (f.get("ttl")) body.ttl = f.get("ttl");
   if (+f.get("max") > 0) body.max_visits = +f.get("max");
   try {
     const l = await api("POST", "/api/links", body);
     $("linkShort").textContent = l.short; $("linkShort").href = l.short;
-    $("linkMade").classList.add("show");
-    $("linkErr").textContent = "";
+    $("linkMade").hidden = false; $("linkErr").textContent = "";
     e.target.reset();
     loadLinks();
   } catch (err) { $("linkErr").textContent = err.message; }
 });
-$("linkCopy").addEventListener("click", () => copy($("linkShort").textContent, $("linkCopy")));
+$("linkCopy").addEventListener("click", (e) => copy($("linkShort").textContent, e.currentTarget));
 
 $("agentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   try {
     const a = await api("POST", "/api/agents", { name: f.get("name").trim(), admin: f.get("admin") === "on" });
-    $("agentToken").textContent = a.token;
-    $("agentMade").classList.add("show");
     $("agentErr").textContent = "";
     e.target.reset();
+    $("tokenTitle").textContent = t("token.title", { name: a.name });
+    $("tokenVal").textContent = a.token;
+    $("cfgVal").textContent = JSON.stringify({ mcpServers: { hop: { command: "hop", args: ["mcp"], env: { HOP_SERVER: location.origin, HOP_TOKEN: a.token } } } }, null, 2);
+    $("tokenDlg").showModal();
     loadAgents();
   } catch (err) { $("agentErr").textContent = err.message; }
 });
-$("agentCopy").addEventListener("click", () => copy($("agentToken").textContent, $("agentCopy")));
+$("tokenCopy").addEventListener("click", (e) => copy($("tokenVal").textContent, e.currentTarget));
+$("cfgCopy").addEventListener("click", (e) => copy($("cfgVal").textContent, e.currentTarget));
+// The token leaves the page when its dialog closes.
+$("tokenDlg").addEventListener("close", () => { $("tokenVal").textContent = ""; $("cfgVal").textContent = ""; });
 
 setInterval(() => { if (me && tab === "tunnels" && !document.hidden) loadTunnels(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (me && !document.hidden) loaders[tab](); });
 start();
 </script>
 </body>

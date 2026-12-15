@@ -10,6 +10,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10010 hop && mkdir /data && chown hop /data
 COPY --from=build /hopd /usr/local/bin/hopd
+COPY LICENSE internal/server/panel/GEIST-OFL.txt /usr/share/doc/hop/
 USER hop
 ENV HOPD_DATA=/data
 VOLUME /data
