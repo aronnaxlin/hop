@@ -64,3 +64,66 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
+
+  # npm, the MCP Bundle and the MCP Registry, from the binaries just released:
+  # an MCP client runs `npx -y @aronnaxlin/hop mcp` with nothing installed.
+  # Needs the NPM_TOKEN secret (an npm automation token that can publish
+  # @aronnaxlin/*); the registry signs in with this workflow's OIDC token.
+  packages:
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload hop.mcpb to the release
+      id-token: write # npm provenance, and the MCP Registry's login
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      MCP_PUBLISHER_VERSION: v1.8.34
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+
+      - name: Unpack the released binaries
+        run: |
+          gh release download "$GITHUB_REF_NAME" -p 'hop_*' -D archives
+          packaging/unpack.sh archives bin
+
+      - name: Build the packages
+        run: packaging/build.sh "${GITHUB_REF_NAME#v}" bin out
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          v=${GITHUB_REF_NAME#v}
+          # A pre-release goes under next once there's a stable latest to keep;
+          # until then it's latest, or `npx @aronnaxlin/hop` finds nothing.
+          tag=latest
+          stable=$(npm view @aronnaxlin/hop dist-tags.latest 2>/dev/null || true)
+          case "$v" in *-*) case "$stable" in ""|*-*) ;; *) tag=next ;; esac ;; esac
+          # The platforms' first: the launcher depends on them. A rerun skips what's there.
+          for d in out/npm/hop-* out/npm/hop; do
+            name=$(jq -r .name "$d/package.json")
+            if npm view "$name@$v" version >/dev/null 2>&1; then echo "$name@$v is there"; continue; fi
+            (cd "$d" && npm publish --access public --provenance --tag "$tag")
+          done
+
+      - name: Attach the MCP Bundle
+        run: gh release upload "$GITHUB_REF_NAME" out/hop.mcpb --clobber
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Get mcp-publisher, checking its signature
+        run: packaging/get-mcp-publisher.sh "$MCP_PUBLISHER_VERSION"
+
+      - name: Publish to the MCP Registry
+        working-directory: out
+        run: |
+          set -euo pipefail
+          ../mcp-publisher validate
+          # The registry checks mcpName in the npm package: wait until npm serves it.
+          ../mcp-publisher wait-for-npm --timeout 10m
+          ../mcp-publisher login github-oidc
+          ../mcp-publisher publish --skip-existing # a rerun is fine

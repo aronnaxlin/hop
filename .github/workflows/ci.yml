@@ -15,3 +15,36 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race -timeout 10m ./...
+
+  # What the release's packages job does, short of publishing: so a release
+  # can't be the first to find the npm packages, the bundle or the registry
+  # entry broken.
+  packages:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.34
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - run: make dist VERSION=0.0.0-ci
+      - run: packaging/build.sh 0.0.0-ci dist out
+      - name: npm publish --dry-run
+        run: for d in out/npm/*; do (cd "$d" && npm publish --dry-run --access public --tag ci); done
+      - name: The launcher runs the platform's binary
+        run: |
+          set -euo pipefail
+          mkdir -p try && cd try && npm init -y >/dev/null
+          main=$(cd ../out/npm/hop && npm pack --silent --pack-destination "$RUNNER_TEMP")
+          plat=$(cd ../out/npm/hop-linux-x64 && npm pack --silent --pack-destination "$RUNNER_TEMP")
+          npm i --no-audit --no-fund --omit=optional "$RUNNER_TEMP/$main" "$RUNNER_TEMP/$plat"
+          test "$(npx hop version)" = 0.0.0-ci
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - run: packaging/get-mcp-publisher.sh "$MCP_PUBLISHER_VERSION"
+      - name: The registry takes server.json
+        working-directory: out
+        run: ../mcp-publisher validate

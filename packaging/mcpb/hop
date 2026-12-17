@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs the hop built for this macOS or Linux machine; Windows runs hop.exe.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) echo "hop: no build for $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=amd64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) echo "hop: no build for $(uname -m)" >&2; exit 1 ;;
+esac
+exec "$dir/hop-$os-$arch" "$@"

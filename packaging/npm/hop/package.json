@@ -1,0 +1,14 @@
+{
+  "name": "@aronnaxlin/hop",
+  "version": "0.0.0-dev",
+  "description": "hop: quick tunnels and short links on your own domain, as a CLI and an MCP server (npx -y @aronnaxlin/hop mcp)",
+  "mcpName": "io.github.aronnaxlin/hop",
+  "license": "MIT",
+  "homepage": "https://github.com/aronnaxlin/hop",
+  "repository": { "type": "git", "url": "git+https://github.com/aronnaxlin/hop.git" },
+  "keywords": ["mcp", "tunnel", "ngrok", "frp", "short-links", "agent"],
+  "bin": { "hop": "bin/hop.js" },
+  "files": ["bin/hop.js", "README.md"],
+  "engines": { "node": ">=16" },
+  "optionalDependencies": {}
+}

@@ -1,0 +1,52 @@
+{
+  "manifest_version": "0.3",
+  "name": "hop",
+  "display_name": "hop",
+  "version": "0.0.0-dev",
+  "description": "Public HTTPS URLs for local ports, and short links, on your own hopd server.",
+  "long_description": "hop gives the agent quick tunnels (a public HTTPS URL for a port on this computer, behind basic auth unless asked otherwise, closed when the session ends) and short links, on a hopd server you run on your own domain. You need its address and an agent's token: create one with `hopd agent add NAME` or in the panel's Agents tab.",
+  "author": { "name": "aronnaxlin", "url": "https://github.com/aronnaxlin" },
+  "homepage": "https://github.com/aronnaxlin/hop",
+  "repository": { "type": "git", "url": "https://github.com/aronnaxlin/hop" },
+  "license": "MIT",
+  "keywords": ["tunnel", "short links", "preview", "webhook"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/hop",
+    "mcp_config": {
+      "command": "${__dirname}/server/hop",
+      "args": ["mcp"],
+      "env": {
+        "HOP_SERVER": "${user_config.server}",
+        "HOP_TOKEN": "${user_config.token}"
+      },
+      "platform_overrides": {
+        "win32": { "command": "${__dirname}/server/hop.exe" }
+      }
+    }
+  },
+  "tools": [
+    { "name": "open_tunnel", "description": "Serve a local port at a public HTTPS URL" },
+    { "name": "close_tunnel", "description": "End a tunnel now" },
+    { "name": "list_tunnels", "description": "This agent's live tunnels" },
+    { "name": "shorten", "description": "Make a short link to a URL" },
+    { "name": "list_links", "description": "This agent's short links" },
+    { "name": "delete_link", "description": "Remove a short link" }
+  ],
+  "user_config": {
+    "server": {
+      "type": "string",
+      "title": "hopd server",
+      "description": "Your hopd's address, like https://s.example.com",
+      "required": true
+    },
+    "token": {
+      "type": "string",
+      "title": "Agent token",
+      "description": "An agent's token (hop_…), from `hopd agent add NAME` or the panel. Not an admin's: hop refuses those.",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "compatibility": { "platforms": ["darwin", "win32", "linux"] }
+}

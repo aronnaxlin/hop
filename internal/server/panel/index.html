@@ -135,6 +135,7 @@ dialog::backdrop { background: #0006; }
 .field { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); }
 .field code { flex: 1; word-break: break-all; }
 .label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--body); font-size: 13px; }
+#cfgs pre + .label { margin-top: 16px; }
 pre { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font: 12px/18px var(--mono); overflow-x: auto; }
 </style>
 </head>
@@ -246,8 +247,12 @@ pre { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6p
       <h2 id="tokenTitle"></h2>
       <p data-t="token.once"></p>
       <div class="field"><code id="tokenVal"></code><button type="button" class="btn quiet" id="tokenCopy" data-t="copy"></button></div>
+      <div id="cfgs">
       <div class="label"><span data-t="token.mcp"></span><button type="button" class="btn quiet" id="cfgCopy" data-t="copy"></button></div>
       <pre id="cfgVal"></pre>
+      <div class="label"><span data-t="token.remote"></span><button type="button" class="btn quiet" id="remoteCopy" data-t="copy"></button></div>
+      <pre id="remoteVal"></pre>
+      </div>
     </div>
     <div class="dlg-foot"><button class="btn primary" value="ok" data-t="done"></button></div>
   </form>
@@ -275,7 +280,8 @@ const T = {
     "access.password": "Password", "access.public": "Public",
     "last": "last {time}", "never": "Never", "expired": "Expired", "used": "Used up", "default": "Default", "defaultFor": "Default ({ttl})",
     "close": "Close", "delete": "Delete", "cancel": "Cancel", "done": "Done", "copy": "Copy", "copied": "Copied", "loading": "Loading…",
-    "token.title": "Token for {name}", "token.once": "Copy it now. hop won't show it again.", "token.mcp": "MCP server for this agent",
+    "token.title": "Token for {name}", "token.once": "Copy it now. hop won't show it again.", "token.mcp": "MCP: tunnels and links. Runs hop with npx; needs Node",
+    "token.remote": "Or MCP with nothing to run here: links only, no tunnels",
     "confirm.tunnel": "Close {name}?", "confirm.tunnel.p": "Visitors get a 404 at once, and the agent's hop exits.",
     "confirm.link": "Delete {name}?", "confirm.link.p": "The short link stops working at once.",
     "confirm.agent": "Delete {name}?", "confirm.agent.p": "Its token stops working, and its tunnels can't reconnect.",
@@ -298,7 +304,8 @@ const T = {
     "access.password": "密码", "access.public": "公开",
     "last": "最近 {time}", "never": "永久", "expired": "已到期", "used": "次数已用完", "default": "默认", "defaultFor": "默认（{ttl}）",
     "close": "关闭", "delete": "删除", "cancel": "取消", "done": "完成", "copy": "复制", "copied": "已复制", "loading": "加载中…",
-    "token.title": "{name} 的 token", "token.once": "请现在复制，hop 不会再显示它。", "token.mcp": "这个 agent 的 MCP 配置",
+    "token.title": "{name} 的 token", "token.once": "请现在复制，hop 不会再显示它。", "token.mcp": "MCP：隧道和短链接。用 npx 运行 hop，需要 Node",
+    "token.remote": "或者本机什么都不用跑的 MCP：只有短链接，不能开隧道",
     "confirm.tunnel": "关闭 {name}？", "confirm.tunnel.p": "访客会立刻得到 404，agent 那边的 hop 也会退出。",
     "confirm.link": "删除 {name}？", "confirm.link.p": "这个短链接会立即失效。",
     "confirm.agent": "删除 {name}？", "confirm.agent.p": "它的 token 会立即失效，它的隧道也无法再连上。",
@@ -321,7 +328,8 @@ const T = {
     "access.password": "パスワード", "access.public": "公開",
     "last": "最終 {time}", "never": "無期限", "expired": "期限切れ", "used": "上限に到達", "default": "既定", "defaultFor": "既定（{ttl}）",
     "close": "閉じる", "delete": "削除", "cancel": "キャンセル", "done": "完了", "copy": "コピー", "copied": "コピーしました", "loading": "読み込み中…",
-    "token.title": "{name} のトークン", "token.once": "今すぐコピーしてください。hop は二度と表示しません。", "token.mcp": "このエージェント用の MCP 設定",
+    "token.title": "{name} のトークン", "token.once": "今すぐコピーしてください。hop は二度と表示しません。", "token.mcp": "MCP：トンネルと短縮リンク。npx で hop を実行（Node が必要）",
+    "token.remote": "またはここで何も実行しない MCP：短縮リンクのみ、トンネル不可",
     "confirm.tunnel": "{name} を閉じますか？", "confirm.tunnel.p": "訪問者にはすぐに 404 が返り、エージェント側の hop も終了します。",
     "confirm.link": "{name} を削除しますか？", "confirm.link.p": "この短縮リンクはすぐに使えなくなります。",
     "confirm.agent": "{name} を削除しますか？", "confirm.agent.p": "トークンはすぐに無効になり、そのトンネルは再接続できなくなります。",
@@ -563,20 +571,25 @@ $("agentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   try {
-    const a = await api("POST", "/api/agents", { name: f.get("name").trim(), admin: f.get("admin") === "on" });
+    const admin = f.get("admin") === "on";
+    const a = await api("POST", "/api/agents", { name: f.get("name").trim(), admin });
     $("agentErr").textContent = "";
     e.target.reset();
     $("tokenTitle").textContent = t("token.title", { name: a.name });
     $("tokenVal").textContent = a.token;
-    $("cfgVal").textContent = JSON.stringify({ mcpServers: { hop: { command: "hop", args: ["mcp"], env: { HOP_SERVER: location.origin, HOP_TOKEN: a.token } } } }, null, 2);
+    // MCP refuses admins' tokens, so there's no config to give for one.
+    $("cfgs").hidden = admin;
+    $("cfgVal").textContent = JSON.stringify({ mcpServers: { hop: { command: "npx", args: ["-y", "@aronnaxlin/hop", "mcp"], env: { HOP_SERVER: location.origin, HOP_TOKEN: a.token } } } }, null, 2);
+    $("remoteVal").textContent = JSON.stringify({ mcpServers: { hop: { type: "http", url: location.origin + "/mcp", headers: { Authorization: "Bearer " + a.token } } } }, null, 2);
     $("tokenDlg").showModal();
     loadAgents();
   } catch (err) { $("agentErr").textContent = err.message; }
 });
 $("tokenCopy").addEventListener("click", (e) => copy($("tokenVal").textContent, e.currentTarget));
 $("cfgCopy").addEventListener("click", (e) => copy($("cfgVal").textContent, e.currentTarget));
+$("remoteCopy").addEventListener("click", (e) => copy($("remoteVal").textContent, e.currentTarget));
 // The token leaves the page when its dialog closes.
-$("tokenDlg").addEventListener("close", () => { $("tokenVal").textContent = ""; $("cfgVal").textContent = ""; });
+$("tokenDlg").addEventListener("close", () => { $("tokenVal").textContent = ""; $("cfgVal").textContent = ""; $("remoteVal").textContent = ""; });
 
 setInterval(() => { if (me && tab === "tunnels" && !document.hidden) loadTunnels(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (me && !document.hidden) loaders[tab](); });

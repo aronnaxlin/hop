@@ -6,7 +6,7 @@ Quick tunnels and short links on your own domain, safe by default for AI agents.
 
 - `hop http 3000` → `https://k3x9pa.t.example.com`, behind basic auth, gone in 2 hours
 - `hop link https://very/long/url` → `https://s.example.com/ab12cd`, gone in 7 days
-- an MCP server, so each agent opens tunnels with **its own token**, and they close when its session ends
+- an MCP server, so each agent opens tunnels with **its own token**, and they close when its session ends: `npx -y @aronnaxlin/hop mcp`, nothing to install first
 - a panel at `https://s.example.com/_/`: live tunnels (visits, close now), links, agents
 
 One server binary (`hopd`, ~15 MB of memory), one client binary (`hop`), one SQLite file.
@@ -36,7 +36,7 @@ flowchart LR
         route -- "NAME.t.example.com" --> live{"Tunnel live,<br/>not expired?"}
         live -- yes --> frps["frps<br/>(loopback only)"]
         live -- no --> gone[404]
-        route -- "s.example.com" --> public["/CODE short links<br/>/_/ panel<br/>/api/ API"]
+        route -- "s.example.com" --> public["/CODE short links<br/>/_/ panel<br/>/api/ API<br/>/mcp MCP"]
         route -- "s.example.com/~!frp" --> frps
     end
 
@@ -54,7 +54,8 @@ hopd embeds [frp](https://github.com/fatedier/frp)'s server and hop embeds its c
 From [Releases](https://github.com/aronnaxlin/hop/releases): `hop` for Linux, macOS and Windows; `hopd` for Linux. Or:
 
 ```sh
-go install github.com/aronnaxlin/hop/cmd/hop@latest     # the client
+npm i -g @aronnaxlin/hop                                # the client; or npx @aronnaxlin/hop …
+go install github.com/aronnaxlin/hop/cmd/hop@latest     # the client, from source
 docker pull ghcr.io/aronnaxlin/hopd:0.1.0-preview.2     # the server
 ```
 
@@ -123,19 +124,49 @@ Give each agent its own token: `hopd agent add claude`, or the panel's Agent tab
 
 ### MCP
 
+Three ways in. Each takes hopd's address and an agent's token, and the panel shows the first and the last, filled in, when it makes a token.
+
+**With Node: everything, nothing to install.** npx fetches hop (one binary for your platform, no install script) and runs it:
+
 ```json
 {
   "mcpServers": {
     "hop": {
-      "command": "hop",
-      "args": ["mcp"],
+      "command": "npx",
+      "args": ["-y", "@aronnaxlin/hop", "mcp"],
       "env": { "HOP_SERVER": "https://s.example.com", "HOP_TOKEN": "hop_…" }
     }
   }
 }
 ```
 
+Claude Code: `claude mcp add hop -e HOP_SERVER=https://s.example.com -e HOP_TOKEN=hop_… -- npx -y @aronnaxlin/hop mcp`. If `hop` is installed already, `"command": "hop", "args": ["mcp"]` does the same.
+
+**Claude Desktop: a bundle.** Download `hop.mcpb` from [Releases](https://github.com/aronnaxlin/hop/releases) and open it. It carries hop for macOS, Windows and Linux, and asks for the address and token.
+
 Tools: `open_tunnel`, `close_tunnel`, `list_tunnels`, `shorten`, `list_links`, `delete_link`. Tunnels opened over MCP close when the session ends.
+
+**Nothing to run at all: links only.** hopd serves MCP itself, over streamable HTTP at `https://s.example.com/mcp`:
+
+```json
+{
+  "mcpServers": {
+    "hop": {
+      "type": "http",
+      "url": "https://s.example.com/mcp",
+      "headers": { "Authorization": "Bearer hop_…" }
+    }
+  }
+}
+```
+
+(Claude Code: `claude mcp add --transport http hop https://s.example.com/mcp --header "Authorization: Bearer hop_…"`.)
+
+It **can't open tunnels**. A tunnel serves a port on the machine the agent works on, so something has to run there to connect it, and hopd runs on the server. This is how every tunnel works, Cloudflare's included: `cloudflared` runs on your machine. The remote endpoint has `shorten`, `list_links`, `delete_link`, `list_tunnels` and `close_tunnel`. The last two work on tunnels the agent opened elsewhere with its token. When asked for a tunnel, it tells the agent to add the npx server.
+
+Every request needs an agent's token. Admin tokens are refused, as in `hop mcp`. The endpoint is stateless, so no session state stays on the server between requests. Because of that, short link codes can't be `mcp`.
+
+hop is also in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.aronnaxlin/hop`, with all three.
 
 ### Command line
 
@@ -162,7 +193,10 @@ hop link https://example.com/report.html --ttl 24h --max 5
 make test     # vet, and tests with -race: tunnels over HTTP and TLS, ACME against Pebble, MCP
 make build    # bin/hopd, bin/hop
 make dist     # hop for Linux, macOS and Windows; hopd for Linux
+packaging/build.sh 0.1.0 dist out   # from dist: npm packages, hop.mcpb, the registry's server.json
 ```
+
+Pushing a `v*` tag releases: tests, the archives (goreleaser), the hopd image, then the `packages` job, which builds those from the released binaries, publishes `@aronnaxlin/hop` and its platform packages to npm (once there is a stable version, pre-releases go under the `next` tag), attaches `hop.mcpb`, and publishes to the MCP Registry. It needs an `NPM_TOKEN` secret that may publish to the `@aronnaxlin` scope; the registry signs in with the workflow's GitHub OIDC token.
 
 ## License
 

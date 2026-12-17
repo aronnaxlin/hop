@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.aronnaxlin/hop",
+  "title": "hop",
+  "description": "Public HTTPS URLs for local ports, and short links, on your own hopd server.",
+  "repository": { "url": "https://github.com/aronnaxlin/hop", "source": "github" },
+  "websiteUrl": "https://github.com/aronnaxlin/hop",
+  "version": "0.0.0-dev",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@aronnaxlin/hop",
+      "version": "0.0.0-dev",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "environmentVariables": [
+        { "name": "HOP_SERVER", "description": "Your hopd's address, like https://s.example.com", "isRequired": true, "format": "string" },
+        { "name": "HOP_TOKEN", "description": "An agent's token (hop_…), from `hopd agent add NAME` or the panel", "isRequired": true, "isSecret": true, "format": "string" }
+      ]
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/aronnaxlin/hop/releases/download/v0.0.0-dev/hop.mcpb",
+      "fileSha256": "",
+      "transport": { "type": "stdio" }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://{host}/mcp",
+      "variables": {
+        "host": { "description": "Your hopd's public host, like s.example.com. This endpoint has short links only: it can't open tunnels", "isRequired": true }
+      },
+      "headers": [
+        { "name": "Authorization", "description": "Bearer and an agent's token: Bearer hop_…", "isRequired": true, "isSecret": true }
+      ]
+    }
+  ]
+}
