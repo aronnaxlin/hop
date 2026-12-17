@@ -56,7 +56,7 @@ From [Releases](https://github.com/aronnaxlin/hop/releases): `hop` for Linux, ma
 ```sh
 npm i -g @aronnaxlin/hop                                # the client; or npx @aronnaxlin/hop …
 go install github.com/aronnaxlin/hop/cmd/hop@latest     # the client, from source
-docker pull ghcr.io/aronnaxlin/hopd:0.1.0-preview.2     # the server
+docker pull ghcr.io/aronnaxlin/hopd:0.1.0-preview.3     # the server
 ```
 
 ## Running hopd
