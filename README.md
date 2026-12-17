@@ -2,6 +2,8 @@
 
 Quick tunnels and short links on your own domain, safe by default for AI agents.
 
+![hop demo: a tunnel opens with auth and an expiry, the panel shows its agent and countdown, then a short link](docs/demo.gif)
+
 > **Preview.** hop works and is tested, but it's young: expect rough edges, and changes before 1.0.
 
 - `hop http 3000` → `https://k3x9pa.t.example.com`, behind basic auth, gone in 2 hours
