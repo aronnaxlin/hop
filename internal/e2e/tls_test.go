@@ -251,15 +251,26 @@ type zone struct {
 }
 
 func newZone(t *testing.T, name string) *zone {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	// One port for UDP and TCP (Pebble asks over TCP). The kernel picks a
+	// free UDP port; its TCP twin may be another test's, so try again then.
+	var (
+		pc  net.PacketConn
+		l   net.Listener
+		err error
+	)
+	for range 20 {
+		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		if l, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+			break
+		}
+		pc.Close()
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	z := &zone{name: name, addr: pc.LocalAddr().String(), txt: map[string][]string{}}
-	l, err := net.Listen("tcp", z.addr) // Pebble asks over TCP
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, srv := range []*dns.Server{{PacketConn: pc, Handler: z}, {Listener: l, Handler: z}} {
 		go srv.ActivateAndServe()
 		t.Cleanup(func() { srv.Shutdown() })
