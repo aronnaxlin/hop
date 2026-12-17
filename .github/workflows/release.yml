@@ -67,14 +67,16 @@ jobs:
 
   # npm, the MCP Bundle and the MCP Registry, from the binaries just released:
   # an MCP client runs `npx -y @aronnaxlin/hop mcp` with nothing installed.
-  # Needs the NPM_TOKEN secret (an npm automation token that can publish
-  # @aronnaxlin/*); the registry signs in with this workflow's OIDC token.
+  # No tokens: npm and the registry both take this workflow's OIDC identity.
+  # On npm that's trusted publishing, set on each package for this repo and
+  # release.yml; a package npm has never seen has none, so the first version
+  # goes up by hand (packaging/first-publish.sh), then rerun this job.
   packages:
     needs: binaries
     runs-on: ubuntu-latest
     permissions:
       contents: write # upload hop.mcpb to the release
-      id-token: write # npm provenance, and the MCP Registry's login
+      id-token: write # npm's trusted publishing and provenance, the MCP Registry's login
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       MCP_PUBLISHER_VERSION: v1.8.34
@@ -83,7 +85,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.15.0
 
       - name: Unpack the released binaries
         run: |
@@ -94,8 +97,6 @@ jobs:
         run: packaging/build.sh "${GITHUB_REF_NAME#v}" bin out
 
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           v=${GITHUB_REF_NAME#v}

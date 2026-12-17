@@ -196,7 +196,7 @@ make dist     # hop for Linux, macOS and Windows; hopd for Linux
 packaging/build.sh 0.1.0 dist out   # from dist: npm packages, hop.mcpb, the registry's server.json
 ```
 
-Pushing a `v*` tag releases: tests, the archives (goreleaser), the hopd image, then the `packages` job, which builds those from the released binaries, publishes `@aronnaxlin/hop` and its platform packages to npm (once there is a stable version, pre-releases go under the `next` tag), attaches `hop.mcpb`, and publishes to the MCP Registry. It needs an `NPM_TOKEN` secret that may publish to the `@aronnaxlin` scope; the registry signs in with the workflow's GitHub OIDC token.
+Pushing a `v*` tag releases: tests, the archives (goreleaser), the hopd image, then the `packages` job, which builds those from the released binaries, publishes `@aronnaxlin/hop` and its platform packages to npm (once there is a stable version, pre-releases go under the `next` tag), attaches `hop.mcpb`, and publishes to the MCP Registry. It uses no tokens: npm (trusted publishing) and the registry both take the workflow's GitHub OIDC identity. npm can't trust a workflow for a package it has never seen, so a new package's first version is published by hand with `packaging/first-publish.sh VERSION`, which also sets up the trust; then rerun the `packages` job.
 
 ## License
 
