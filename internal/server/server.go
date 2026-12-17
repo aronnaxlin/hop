@@ -65,7 +65,12 @@ type Server struct {
 
 	mu    sync.Mutex
 	stats map[string]*stat // by tunnel name, since hopd started
+
+	mcp http.Handler // at PublicHost/mcp, if set
 }
+
+// SetMCP serves h at PublicHost/mcp. Call it before Handler.
+func (s *Server) SetMCP(h http.Handler) { s.mcp = h }
 
 type stat struct {
 	hits int64
@@ -116,7 +121,7 @@ var (
 )
 
 // reserved are names no tunnel takes, so they can't pass for something else.
-var reservedCodes = map[string]bool{"api": true, "_": true}
+var reservedCodes = map[string]bool{"api": true, "_": true, "mcp": true}
 
 var reserved = map[string]bool{
 	"www": true, "api": true, "admin": true, "s": true, "t": true, "hop": true, "mail": true,
@@ -257,8 +262,8 @@ func (s *Server) checkProxy(c *plugin.NewProxyContent) string {
 
 // ---------------------------------------------------------------------------
 // Visitors to NAME.<tunnel domain> go through to frps while the tunnel lives;
-// everything else is short links at /{code}, the panel at /_/ and the API
-// under /api/.
+// everything else is short links at /{code}, the panel at /_/, the API
+// under /api/ and, if set, MCP at /mcp.
 
 func (s *Server) Handler() http.Handler {
 	public := s.PublicHandler()
@@ -365,6 +370,12 @@ func (s *Server) PublicHandler() http.Handler {
 	mux.HandleFunc("DELETE /api/links/{code}", s.auth(s.removeLink))
 	mux.HandleFunc("GET /api/tunnels", s.auth(s.listTunnels))
 	mux.HandleFunc("DELETE /api/tunnels/{name}", s.auth(s.killTunnel))
+	if s.mcp != nil {
+		// Explicit methods: "/mcp" alone would clash with "GET /{code}".
+		for _, m := range []string{"GET", "POST", "DELETE"} {
+			mux.Handle(m+" /mcp", s.mcp)
+		}
+	}
 	mux.HandleFunc("GET /api/agents", s.admin(s.listAgents))
 	mux.HandleFunc("POST /api/agents", s.admin(s.addAgent))
 	mux.HandleFunc("DELETE /api/agents/{name}", s.admin(s.removeAgent))
@@ -400,11 +411,20 @@ func (s *Server) redirect(w http.ResponseWriter, r *http.Request) {
 
 type handler func(w http.ResponseWriter, r *http.Request, agent store.Agent)
 
+// Authenticate is whose bearer token r carries.
+func (s *Server) Authenticate(r *http.Request) (store.Agent, bool) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return store.Agent{}, false
+	}
+	agent, err := s.st.AgentByToken(r.Context(), strings.TrimSpace(token))
+	return agent, err == nil
+}
+
 func (s *Server) auth(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		agent, err := s.st.AgentByToken(r.Context(), strings.TrimSpace(token))
-		if !ok || err != nil {
+		agent, ok := s.Authenticate(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "unknown token")
 			return
 		}
@@ -420,23 +440,6 @@ func (s *Server) admin(h handler) http.HandlerFunc {
 		}
 		h(w, r, a)
 	})
-}
-
-// scope is whose things a request is about: an admin may ask for everyone's
-// ("" here), anyone else only for their own.
-func scope(r *http.Request, a store.Agent) string {
-	if a.Admin && r.URL.Query().Get("all") == "1" {
-		return ""
-	}
-	return a.Name
-}
-
-// mine is whose things an agent may change: an admin's, anyone's.
-func mine(a store.Agent) string {
-	if a.Admin {
-		return ""
-	}
-	return a.Name
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -462,85 +465,6 @@ type LinkResponse struct {
 	Short string `json:"short"`
 }
 
-func (s *Server) addLink(w http.ResponseWriter, r *http.Request, a store.Agent) {
-	agent := a.Name
-	var req LinkRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "bad json")
-		return
-	}
-	u, err := url.Parse(req.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		writeError(w, http.StatusBadRequest, "url must be an absolute http(s) URL")
-		return
-	}
-	now := s.now()
-	l := store.Link{URL: u.String(), Owner: agent, Created: now, MaxVisits: max(req.MaxVisits, 0)}
-	switch req.TTL {
-	case "":
-		l.Expires = now.Add(s.cfg.LinkTTL)
-	case "never":
-	default:
-		d, err := time.ParseDuration(req.TTL)
-		if err != nil || d <= 0 {
-			writeError(w, http.StatusBadRequest, `ttl must be a positive duration such as 24h, or "never"`)
-			return
-		}
-		l.Expires = now.Add(d)
-	}
-	if req.Code != "" {
-		if !codeRe.MatchString(req.Code) || reservedCodes[req.Code] {
-			writeError(w, http.StatusBadRequest, "code may have letters, digits, - and _ (at most 64)")
-			return
-		}
-		l.Code = req.Code
-		err = s.st.AddLink(r.Context(), l)
-	} else {
-		for range 5 {
-			l.Code = RandomName(6)
-			if err = s.st.AddLink(r.Context(), l); !errors.Is(err, store.ErrExists) {
-				break
-			}
-		}
-	}
-	if errors.Is(err, store.ErrExists) {
-		writeError(w, http.StatusConflict, "code taken")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	s.log.Info("link", "agent", agent, "code", l.Code)
-	writeJSON(w, http.StatusCreated, LinkResponse{Link: l, Short: s.cfg.LinkBase + "/" + l.Code})
-}
-
-func (s *Server) listLinks(w http.ResponseWriter, r *http.Request, a store.Agent) {
-	links, err := s.st.Links(r.Context(), scope(r, a))
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	out := make([]LinkResponse, 0, len(links))
-	for _, l := range links {
-		out = append(out, LinkResponse{Link: l, Short: s.cfg.LinkBase + "/" + l.Code})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) removeLink(w http.ResponseWriter, r *http.Request, a store.Agent) {
-	err := s.st.RemoveLink(r.Context(), r.PathValue("code"), mine(a))
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "no such link of yours")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 type TunnelResponse struct {
 	store.Tunnel
 	URL string `json:"url"`
@@ -549,11 +473,124 @@ type TunnelResponse struct {
 	LastVisit time.Time `json:"last_visit,omitzero"`
 }
 
-func (s *Server) listTunnels(w http.ResponseWriter, r *http.Request, a store.Agent) {
-	ts, err := s.st.Tunnels(r.Context(), scope(r, a), s.now())
+// Error is an API call's failure, with the HTTP status it answers with.
+type Error struct {
+	Status int
+	Msg    string
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+var errInternal = &Error{http.StatusInternalServerError, "internal error"}
+
+func writeErr(w http.ResponseWriter, err error) {
+	var e *Error
+	if !errors.As(err, &e) {
+		e = errInternal
+	}
+	writeJSON(w, e.Status, map[string]string{"error": e.Msg})
+}
+
+// Agent is the API as one agent sees it, in process: the HTTP API and the
+// MCP endpoint both go through it.
+type Agent struct {
+	s *Server
+	a store.Agent
+}
+
+func (s *Server) As(a store.Agent) *Agent { return &Agent{s, a} }
+
+// Who is the agent.
+func (ag *Agent) Who() store.Agent { return ag.a }
+
+// scope is whose things a request is about: an admin may ask for everyone's
+// ("" here), anyone else only for their own.
+func (ag *Agent) scope(everyone bool) string {
+	if ag.a.Admin && everyone {
+		return ""
+	}
+	return ag.a.Name
+}
+
+// mine is whose things an agent may change: an admin's, anyone's.
+func (ag *Agent) mine() string {
+	if ag.a.Admin {
+		return ""
+	}
+	return ag.a.Name
+}
+
+func (ag *Agent) AddLink(ctx context.Context, req LinkRequest) (LinkResponse, error) {
+	s := ag.s
+	u, err := url.Parse(req.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return LinkResponse{}, &Error{http.StatusBadRequest, "url must be an absolute http(s) URL"}
+	}
+	now := s.now()
+	l := store.Link{URL: u.String(), Owner: ag.a.Name, Created: now, MaxVisits: max(req.MaxVisits, 0)}
+	switch req.TTL {
+	case "":
+		l.Expires = now.Add(s.cfg.LinkTTL)
+	case "never":
+	default:
+		d, err := time.ParseDuration(req.TTL)
+		if err != nil || d <= 0 {
+			return LinkResponse{}, &Error{http.StatusBadRequest, `ttl must be a positive duration such as 24h, or "never"`}
+		}
+		l.Expires = now.Add(d)
+	}
+	if req.Code != "" {
+		if !codeRe.MatchString(req.Code) || reservedCodes[req.Code] {
+			return LinkResponse{}, &Error{http.StatusBadRequest, "code may have letters, digits, - and _ (at most 64)"}
+		}
+		l.Code = req.Code
+		err = s.st.AddLink(ctx, l)
+	} else {
+		for range 5 {
+			l.Code = RandomName(6)
+			if err = s.st.AddLink(ctx, l); !errors.Is(err, store.ErrExists) {
+				break
+			}
+		}
+	}
+	if errors.Is(err, store.ErrExists) {
+		return LinkResponse{}, &Error{http.StatusConflict, "code taken"}
+	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		return LinkResponse{}, errInternal
+	}
+	s.log.Info("link", "agent", ag.a.Name, "code", l.Code)
+	return LinkResponse{Link: l, Short: s.cfg.LinkBase + "/" + l.Code}, nil
+}
+
+func (ag *Agent) Links(ctx context.Context, everyone bool) ([]LinkResponse, error) {
+	links, err := ag.s.st.Links(ctx, ag.scope(everyone))
+	if err != nil {
+		return nil, errInternal
+	}
+	out := make([]LinkResponse, 0, len(links))
+	for _, l := range links {
+		out = append(out, LinkResponse{Link: l, Short: ag.s.cfg.LinkBase + "/" + l.Code})
+	}
+	return out, nil
+}
+
+func (ag *Agent) RemoveLink(ctx context.Context, code string) error {
+	err := ag.s.st.RemoveLink(ctx, code, ag.mine())
+	if errors.Is(err, store.ErrNotFound) {
+		return &Error{http.StatusNotFound, "no such link of yours"}
+	}
+	if err != nil {
+		return errInternal
+	}
+	return nil
+}
+
+func (ag *Agent) Tunnels(ctx context.Context, everyone bool) ([]TunnelResponse, error) {
+	s := ag.s
+	ts, err := s.st.Tunnels(ctx, ag.scope(everyone), s.now())
+	if err != nil {
+		return nil, errInternal
 	}
 	out := make([]TunnelResponse, 0, len(ts))
 	s.mu.Lock()
@@ -565,21 +602,68 @@ func (s *Server) listTunnels(w http.ResponseWriter, r *http.Request, a store.Age
 		out = append(out, tr)
 	}
 	s.mu.Unlock()
+	return out, nil
+}
+
+func (ag *Agent) KillTunnel(ctx context.Context, name string) error {
+	err := ag.s.st.Expire(ctx, name, ag.mine(), ag.s.now())
+	if errors.Is(err, store.ErrNotFound) {
+		return &Error{http.StatusNotFound, "no such live tunnel of yours"}
+	}
+	if err != nil {
+		return errInternal
+	}
+	ag.s.log.Info("tunnel killed", "agent", ag.a.Name, "name", name)
+	return nil
+}
+
+func all(r *http.Request) bool { return r.URL.Query().Get("all") == "1" }
+
+func (s *Server) addLink(w http.ResponseWriter, r *http.Request, a store.Agent) {
+	var req LinkRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	l, err := s.As(a).AddLink(r.Context(), req)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, l)
+}
+
+func (s *Server) listLinks(w http.ResponseWriter, r *http.Request, a store.Agent) {
+	out, err := s.As(a).Links(r.Context(), all(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) removeLink(w http.ResponseWriter, r *http.Request, a store.Agent) {
+	if err := s.As(a).RemoveLink(r.Context(), r.PathValue("code")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) listTunnels(w http.ResponseWriter, r *http.Request, a store.Agent) {
+	out, err := s.As(a).Tunnels(r.Context(), all(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) killTunnel(w http.ResponseWriter, r *http.Request, a store.Agent) {
-	agent := a.Name
-	err := s.st.Expire(r.Context(), r.PathValue("name"), mine(a), s.now())
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "no such live tunnel of yours")
+	if err := s.As(a).KillTunnel(r.Context(), r.PathValue("name")); err != nil {
+		writeErr(w, err)
 		return
 	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	s.log.Info("tunnel killed", "agent", agent, "name", r.PathValue("name"))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -1,5 +1,12 @@
-// Package hopmcp is hop as an MCP server an agent runs over stdio, with its
-// own token: tunnels it opens live as long as its session, and close with it.
+// Package hopmcp is hop as an MCP server, two ways:
+//
+//   - New: `hop mcp`, which an agent runs over stdio on its own machine, with
+//     its own token. It has every tool; tunnels it opens live as long as its
+//     session, and close with it.
+//   - Remote: hopd's own endpoint at PublicHost/mcp, which an agent adds by URL
+//     and token, with nothing to install. It can't open tunnels: a tunnel
+//     needs a process on the machine whose localhost it serves, which hopd
+//     isn't. It has short links, and lists and closes tunnels opened elsewhere.
 package hopmcp
 
 import (
@@ -21,6 +28,21 @@ const instructions = `hop gives this agent public HTTPS URLs for local ports (tu
 Tunnels are for showing the user (or another service) something running here: a dev server, a preview, a webhook receiver. They are behind basic auth unless you ask for public, they expire (the server's default unless you give ttl), and all of them close when this session ends. Give the user the URL and, if it has one, the user and password. Close a tunnel as soon as it's no longer needed.
 
 Short links redirect to any http(s) URL; they expire too.`
+
+// API is what the tools use of hopd, as one agent: *client.API over HTTP, or
+// *server.Agent inside hopd.
+type API interface {
+	AddLink(ctx context.Context, req server.LinkRequest) (server.LinkResponse, error)
+	Links(ctx context.Context, everyone bool) ([]server.LinkResponse, error)
+	RemoveLink(ctx context.Context, code string) error
+	Tunnels(ctx context.Context, everyone bool) ([]server.TunnelResponse, error)
+	KillTunnel(ctx context.Context, name string) error
+}
+
+var (
+	_ API = (*client.API)(nil)
+	_ API = (*server.Agent)(nil)
+)
 
 // Server is hop's MCP server for one agent.
 type Server struct {
@@ -146,9 +168,14 @@ func (s *Server) register(ctx context.Context, srv *mcp.Server) {
 			return nil, OK{true}, nil
 		})
 
+	registerShared(srv, s.hop.API())
+}
+
+// registerShared adds the tools that need nothing on the agent's machine.
+func registerShared(srv *mcp.Server, api API) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "list_tunnels", Description: "This agent's live tunnels."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, TunnelsOut, error) {
-			ts, err := s.hop.API().Tunnels(ctx, false)
+			ts, err := api.Tunnels(ctx, false)
 			if ts == nil {
 				ts = []server.TunnelResponse{}
 			}
@@ -157,13 +184,13 @@ func (s *Server) register(ctx context.Context, srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "shorten", Description: "Make a short link to a URL."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in LinkIn) (*mcp.CallToolResult, server.LinkResponse, error) {
-			l, err := s.hop.API().AddLink(ctx, server.LinkRequest{URL: in.URL, Code: in.Code, TTL: in.TTL, MaxVisits: in.MaxVisits})
+			l, err := api.AddLink(ctx, server.LinkRequest{URL: in.URL, Code: in.Code, TTL: in.TTL, MaxVisits: in.MaxVisits})
 			return nil, l, err
 		})
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "list_links", Description: "This agent's short links."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, LinksOut, error) {
-			ls, err := s.hop.API().Links(ctx, false)
+			ls, err := api.Links(ctx, false)
 			if ls == nil {
 				ls = []server.LinkResponse{}
 			}
@@ -172,7 +199,7 @@ func (s *Server) register(ctx context.Context, srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{Name: "delete_link", Description: "Remove a short link."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CodeIn) (*mcp.CallToolResult, OK, error) {
-			return nil, OK{true}, s.hop.API().RemoveLink(ctx, in.Code)
+			return nil, OK{true}, api.RemoveLink(ctx, in.Code)
 		})
 }
 

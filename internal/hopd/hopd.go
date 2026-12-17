@@ -19,6 +19,7 @@ import (
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	frps "github.com/fatedier/frp/server"
 
+	"github.com/aronnaxlin/hop/internal/hopmcp"
 	"github.com/aronnaxlin/hop/internal/server"
 	"github.com/aronnaxlin/hop/internal/store"
 )
@@ -105,6 +106,7 @@ func Run(ctx context.Context, o Options) error {
 	cfg.Frps = "http://127.0.0.1:" + strconv.Itoa(vhost)
 	cfg.FrpsControl = "http://127.0.0.1:" + strconv.Itoa(bind)
 	srv := server.New(cfg, st, log)
+	srv.SetMCP(hopmcp.Remote(srv))
 
 	frpsSvc, err := newFrps(bind, vhost, cfg.TunnelDomain, pluginL.Addr().String())
 	if err != nil {
