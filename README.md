@@ -6,6 +6,8 @@ Quick tunnels and short links on your own domain, safe by default for AI agents.
 
 > **Preview.** hop works and is tested, but it's young: expect rough edges, and changes before 1.0.
 
+> **Notice (2026-12-18): Do not install for now.** The macOS npm packages for `0.1.0-preview.3` were removed and flagged as malware ([GHSA-g292-fpj8-9cxj](https://github.com/advisories/GHSA-g292-fpj8-9cxj), [GHSA-3phj-75fw-f6r8](https://github.com/advisories/GHSA-3phj-75fw-f6r8)), and the maintainer's npm account is currently locked. We believe these are false positives caused by embedding the open-source `frp` client in unsigned binaries (the binaries match the tag byte for byte), and we are currently appealing them ([github/advisory-database#12885](https://github.com/github/advisory-database/issues/12885)). While this is being resolved, we do not recommend installing or running `hop` from any channel.
+
 - `hop http 3000` → `https://k3x9pa.t.example.com`, behind basic auth, gone in 2 hours
 - `hop link https://very/long/url` → `https://s.example.com/ab12cd`, gone in 7 days
 - an MCP server, so each agent opens tunnels with **its own token**, and they close when its session ends: `npx -y @aronnaxlin/hop mcp`, nothing to install first
@@ -52,6 +54,8 @@ flowchart LR
 hopd embeds [frp](https://github.com/fatedier/frp)'s server and hop embeds its client. frps listens on loopback only; frpc reaches it through a websocket on the public host. frps's plugin hooks come back to hopd, which checks the agent's token and the name and records the tunnel with its expiry. Visitors reach tunnels through hopd, so one that has expired or been closed stops at once.
 
 ## Install
+
+> **Installation is not recommended right now** while we resolve the package flags and npm account lock described in the notice at the top of this README.
 
 From [Releases](https://github.com/aronnaxlin/hop/releases): `hop` for Linux, macOS and Windows; `hopd` for Linux. Or:
 
